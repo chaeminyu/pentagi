@@ -292,3 +292,15 @@ flow3 full 파이프라인을 실 LLM로 돌린 산출물(findings 3·통제증�
 **검증:** 합성 PNG로 재렌더 — screenshot 타입은 이미지+그림 캡션, file 타입은 텍스트 폴백, 스키마 검증 통과.
 
 **소스 진단(터널/EC2):** scraper 컨테이너는 Up이나 `screenshots` 테이블·`/opt/pentagi/data/screenshots` PNG 모두 **0건**. `SCRAPER_PRIVATE_URL`이 .env.example 예시값(`someuser:somepass`) 그대로 → 캡처 미작동 의심. 캡처 자체는 PentAGI(매니저) 영역 → INTEGRATION.md에 선행 과제로 기록. report-agent는 이미지가 생기면 바로 연결되도록 준비 완료.
+
+---
+
+## 2026-11-17 — 증거 이미지 자동 수집·매칭 (A 경로)
+
+**무엇을:** `assemble.attach_evidence_images(bundle, findings, evidence_dir)` 추가 — `EVIDENCE_DIR`(마운트된 pentagi-data 볼륨의 `screenshots/<flow>/` + `flow-<id>-data/container/`)에서 이미지를 모아 finding에 자동 연결. 매칭 규칙(결정론): ① 파일명이 언급된 subtask → 그 subtask를 인용한 finding, ② subtask가 식별되고 finding이 1개면 그 finding, ③ 파일명 토큰이 finding의 url/service/title과 겹치면 그 finding. 어디에도 안 붙는 건(고아) **증거 부록(8장)** 으로. `cli.py`에 `_attach_evidence`(EVIDENCE_DIR일 때만 동작) 연결(합성·control-only 양 경로). render에 `_evidence_appendix` 섹션 + strings(ea.*). schema에 `evidence_appendix` 속성 추가.
+
+**왜:** 스크린샷 임베드를 "매뉴얼 주입"에서 "자동"으로. 에이전트 측 요구는 **"/work 아래 저장" 한 줄뿐**이고(그래야 볼륨에 올라옴), 매칭·임베드는 전부 report-agent가 결정론적으로 처리. 고아 이미지도 버리지 않고 부록으로 → 증거 유실 0.
+
+**검증(flow 15):** 번들에서 PNG 파일명이 subtask 651 결과에 언급됨 확인. 동일 파일명 플레이스홀더 + 무관 PNG로 테스트 → 전자는 쿠키 finding(5장)에 `[그림 N]`로 임베드(캡션=subtask 제목), 후자는 8장 증거 부록으로. 단일-finding 폴백은 **flow가 실제 참조한 파일에만** 적용(무관 이미지 오부착 방지). 스키마에 evidence_appendix 통과, 임포트 회귀 없음.
+
+**남은 것:** 실 PNG는 EC2 볼륨에 있어 로컬 테스트 땐 1회 pull(배포 컨테이너는 볼륨 마운트로 자동). 실 보고서는 `EVIDENCE_DIR=<png폴더> OPEN_AI_KEY=... cli.py --bundle-in ...` 로 생성.

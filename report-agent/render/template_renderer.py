@@ -104,6 +104,7 @@ def render_from_template(data, output_path, lang="ko"):
     R._finding_details(doc, data["findings"], lang)
     R._attack_paths(doc, data.get("attack_paths"), lang)
     R._control_evidence(doc, data, lang)
+    R._evidence_appendix(doc, data, lang)
 
     out = Path(output_path)
     out.parent.mkdir(parents=True, exist_ok=True)

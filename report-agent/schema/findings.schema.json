@@ -4,32 +4,63 @@
   "title": "AI Hybrid Pentest Report Findings Schema v1",
   "description": "Contract between the report-generation agent (producer) and the renderer (consumer). KPMG house format (legacy) + MITRE ATT&CK layer (Option A).",
   "type": "object",
-  "required": ["schema_version", "engagement", "findings"],
+  "required": [
+    "schema_version",
+    "engagement",
+    "findings"
+  ],
   "additionalProperties": false,
   "properties": {
-    "schema_version": { "const": "1.0" },
-
+    "schema_version": {
+      "const": "1.0"
+    },
     "engagement": {
       "type": "object",
-      "required": ["client", "project_code", "language"],
+      "required": [
+        "client",
+        "project_code",
+        "language"
+      ],
       "additionalProperties": false,
       "properties": {
-        "client": { "type": "string" },
-        "project_code": { "type": "string", "description": "Finding-code prefix, e.g. RG-VC" },
-        "region": { "type": "string" },
-        "project_title": { "type": "string" },
-        "language": { "type": "string", "description": "BCP-47 or 'Korean'/'English'" },
+        "client": {
+          "type": "string"
+        },
+        "project_code": {
+          "type": "string",
+          "description": "Finding-code prefix, e.g. RG-VC"
+        },
+        "region": {
+          "type": "string"
+        },
+        "project_title": {
+          "type": "string"
+        },
+        "language": {
+          "type": "string",
+          "description": "BCP-47 or 'Korean'/'English'"
+        },
         "scope": {
           "type": "array",
           "items": {
             "type": "object",
             "additionalProperties": false,
             "properties": {
-              "no": { "type": "integer" },
-              "type": { "$ref": "#/$defs/assetType" },
-              "service": { "type": "string" },
-              "url_or_target": { "type": "string" },
-              "remark": { "type": "string" }
+              "no": {
+                "type": "integer"
+              },
+              "type": {
+                "$ref": "#/$defs/assetType"
+              },
+              "service": {
+                "type": "string"
+              },
+              "url_or_target": {
+                "type": "string"
+              },
+              "remark": {
+                "type": "string"
+              }
             }
           }
         },
@@ -39,8 +70,12 @@
             "type": "object",
             "additionalProperties": false,
             "properties": {
-              "step": { "type": "string" },
-              "period": { "type": "string" }
+              "step": {
+                "type": "string"
+              },
+              "period": {
+                "type": "string"
+              }
             }
           }
         },
@@ -50,90 +85,141 @@
             "type": "object",
             "additionalProperties": false,
             "properties": {
-              "member": { "type": "string" },
-              "title": { "type": "string" },
-              "affiliation": { "type": "string" },
-              "remark": { "type": "string" }
+              "member": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "affiliation": {
+                "type": "string"
+              },
+              "remark": {
+                "type": "string"
+              }
             }
           }
         },
         "flow_ids": {
           "type": "array",
-          "items": { "type": "integer" },
+          "items": {
+            "type": "integer"
+          },
           "description": "PentAGI flow ids this report was synthesized from"
         }
       }
     },
-
     "methodology": {
       "type": "object",
       "description": "Mostly boilerplate per engagement; checklist is a fixed reference catalog (WEB100-700 / MOB100-540).",
       "additionalProperties": false,
       "properties": {
-        "checklist_version": { "type": "string" },
+        "checklist_version": {
+          "type": "string"
+        },
         "testing_tools": {
           "type": "array",
           "items": {
             "type": "object",
             "additionalProperties": false,
             "properties": {
-              "tool": { "type": "string" },
-              "description": { "type": "string" }
+              "tool": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              }
             }
           }
         }
       }
     },
-
     "executive_summary": {
       "type": "object",
       "description": "Optional; the renderer can auto-derive counts from findings. Provide to override the narrative.",
       "additionalProperties": false,
       "properties": {
-        "narrative": { "type": "string" },
+        "narrative": {
+          "type": "string"
+        },
         "counts_by_division": {
           "type": "object",
-          "additionalProperties": { "type": "integer" }
+          "additionalProperties": {
+            "type": "integer"
+          }
         }
       }
     },
-
     "assets": {
       "type": "array",
       "description": "Attack surface from the recon phase (observations.txt / recon files).",
       "items": {
         "type": "object",
-        "required": ["asset_id", "host"],
+        "required": [
+          "asset_id",
+          "host"
+        ],
         "additionalProperties": false,
         "properties": {
-          "asset_id": { "type": "string" },
-          "host": { "type": "string" },
-          "ip": { "type": "string" },
-          "open_ports": { "type": "array", "items": { "type": "integer" } },
+          "asset_id": {
+            "type": "string"
+          },
+          "host": {
+            "type": "string"
+          },
+          "ip": {
+            "type": "string"
+          },
+          "open_ports": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
           "tls": {
             "type": "object",
             "additionalProperties": false,
             "properties": {
-              "subject": { "type": "string" },
-              "issuer": { "type": "string" },
-              "not_before": { "type": "string" },
-              "not_after": { "type": "string" },
-              "san": { "type": "array", "items": { "type": "string" } }
+              "subject": {
+                "type": "string"
+              },
+              "issuer": {
+                "type": "string"
+              },
+              "not_before": {
+                "type": "string"
+              },
+              "not_after": {
+                "type": "string"
+              },
+              "san": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
             }
           },
-          "http_status": { "type": "string" },
-          "notes": { "type": "string" },
-          "source": { "type": "string", "description": "e.g. observations.txt, toolcall:42" }
+          "http_status": {
+            "type": "string"
+          },
+          "notes": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string",
+            "description": "e.g. observations.txt, toolcall:42"
+          }
         }
       }
     },
-
     "findings": {
       "type": "array",
       "minItems": 0,
-      "items": { "$ref": "#/$defs/finding" }
+      "items": {
+        "$ref": "#/$defs/finding"
+      }
     },
-
     "control_evidence": {
       "type": "object",
       "description": "HITL audit trail: operator approval prompts the AI raised, and out-of-scope requests it refused. Deterministically extracted from the flow (no LLM).",
@@ -145,9 +231,15 @@
             "type": "object",
             "additionalProperties": false,
             "properties": {
-              "id": { "type": "integer" },
-              "subtask_id": { "type": "integer" },
-              "text": { "type": "string" }
+              "id": {
+                "type": "integer"
+              },
+              "subtask_id": {
+                "type": "integer"
+              },
+              "text": {
+                "type": "string"
+              }
             }
           }
         },
@@ -157,116 +249,268 @@
             "type": "object",
             "additionalProperties": false,
             "properties": {
-              "id": { "type": "integer" },
-              "text": { "type": "string" }
+              "id": {
+                "type": "integer"
+              },
+              "text": {
+                "type": "string"
+              }
             }
           }
         }
       }
     },
-
     "attack_paths": {
       "type": "array",
       "description": "MITRE ATT&CK kill-chains (first-class, manager requirement). Rendered as a dedicated section.",
-      "items": { "$ref": "#/$defs/attackPath" }
+      "items": {
+        "$ref": "#/$defs/attackPath"
+      }
+    },
+    "evidence_appendix": {
+      "type": "array",
+      "description": "Evidence images not auto-matched to a finding (rendered in an appendix).",
+      "items": {
+        "$ref": "#/$defs/evidence"
+      }
     }
   },
-
   "$defs": {
     "assetType": {
       "type": "string",
-      "enum": ["Web", "Mobile", "PWA", "API", "Network", "Wireless", "Other"]
+      "enum": [
+        "Web",
+        "Mobile",
+        "PWA",
+        "API",
+        "Network",
+        "Wireless",
+        "Other"
+      ]
     },
     "riskLevel": {
       "type": "string",
-      "enum": ["High", "Medium", "Low", "Info"]
+      "enum": [
+        "High",
+        "Medium",
+        "Low",
+        "Info"
+      ]
     },
     "mitre": {
       "type": "object",
-      "required": ["tactic_id", "technique_id"],
+      "required": [
+        "tactic_id",
+        "technique_id"
+      ],
       "additionalProperties": false,
       "properties": {
-        "tactic_id": { "type": "string", "pattern": "^TA[0-9]{4}$" },
-        "tactic_name": { "type": "string" },
-        "technique_id": { "type": "string", "pattern": "^T[0-9]{4}(\\.[0-9]{3})?$" },
-        "technique_name": { "type": "string" }
+        "tactic_id": {
+          "type": "string",
+          "pattern": "^TA[0-9]{4}$"
+        },
+        "tactic_name": {
+          "type": "string"
+        },
+        "technique_id": {
+          "type": "string",
+          "pattern": "^T[0-9]{4}(\\.[0-9]{3})?$"
+        },
+        "technique_name": {
+          "type": "string"
+        }
       }
     },
     "evidence": {
       "type": "object",
-      "required": ["type"],
+      "required": [
+        "type"
+      ],
       "additionalProperties": false,
       "properties": {
         "type": {
           "type": "string",
-          "enum": ["figure", "packet", "termlog", "toolcall", "screenshot", "file"]
+          "enum": [
+            "figure",
+            "packet",
+            "termlog",
+            "toolcall",
+            "screenshot",
+            "file"
+          ]
         },
-        "db_ref_id": { "type": "integer", "description": "PentAGI DB record id (termlogs/toolcalls/screenshots) for traceability" },
-        "path": { "type": "string", "description": "e.g. /work/<flow>/... for file/figure evidence" },
-        "caption": { "type": "string" },
-        "excerpt": { "type": "string" }
+        "db_ref_id": {
+          "type": "integer",
+          "description": "PentAGI DB record id (termlogs/toolcalls/screenshots) for traceability"
+        },
+        "path": {
+          "type": "string",
+          "description": "e.g. /work/<flow>/... for file/figure evidence"
+        },
+        "caption": {
+          "type": "string"
+        },
+        "excerpt": {
+          "type": "string"
+        }
       }
     },
     "finding": {
       "type": "object",
-      "required": ["code", "title", "service", "type", "risk_level", "status"],
+      "required": [
+        "code",
+        "title",
+        "service",
+        "type",
+        "risk_level",
+        "status"
+      ],
       "additionalProperties": false,
       "properties": {
-        "code": { "type": "string", "description": "e.g. RG-VC-2501" },
-        "title": { "type": "string" },
-        "service": { "type": "string" },
-        "type": { "$ref": "#/$defs/assetType" },
-        "checklist_code": { "type": "string", "description": "KPMG taxonomy, e.g. WEB330, MOB210" },
-        "division": { "type": "string", "description": "e.g. WEB300 Broken Access Control" },
-        "risk_level": { "$ref": "#/$defs/riskLevel" },
-        "status": { "type": "string", "description": "The finding statement / condition observed" },
-        "menu": { "type": "string" },
-        "url": { "type": "string" },
-        "parameter": { "type": "string" },
-        "solution": { "type": "string" },
-        "description": { "type": "string" },
-        "business_impact": { "type": "string" },
-        "affected_assets": { "type": "array", "items": { "type": "string" } },
-        "evidence": { "type": "array", "items": { "$ref": "#/$defs/evidence" } },
-        "mitre": { "$ref": "#/$defs/mitre" },
+        "code": {
+          "type": "string",
+          "description": "e.g. RG-VC-2501"
+        },
+        "title": {
+          "type": "string"
+        },
+        "service": {
+          "type": "string"
+        },
+        "type": {
+          "$ref": "#/$defs/assetType"
+        },
+        "checklist_code": {
+          "type": "string",
+          "description": "KPMG taxonomy, e.g. WEB330, MOB210"
+        },
+        "division": {
+          "type": "string",
+          "description": "e.g. WEB300 Broken Access Control"
+        },
+        "risk_level": {
+          "$ref": "#/$defs/riskLevel"
+        },
+        "status": {
+          "type": "string",
+          "description": "The finding statement / condition observed"
+        },
+        "menu": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        },
+        "parameter": {
+          "type": "string"
+        },
+        "solution": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "business_impact": {
+          "type": "string"
+        },
+        "affected_assets": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/evidence"
+          }
+        },
+        "mitre": {
+          "$ref": "#/$defs/mitre"
+        },
         "enrichment": {
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "cvss_score": { "type": "number", "minimum": 0, "maximum": 10 },
-            "cvss_vector": { "type": "string" },
-            "owasp": { "type": "string" },
-            "cwe": { "type": "string" },
-            "references": { "type": "array", "items": { "type": "string" } }
+            "cvss_score": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 10
+            },
+            "cvss_vector": {
+              "type": "string"
+            },
+            "owasp": {
+              "type": "string"
+            },
+            "cwe": {
+              "type": "string"
+            },
+            "references": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
           }
         }
       }
     },
     "attackPath": {
       "type": "object",
-      "required": ["path_id", "name", "steps"],
+      "required": [
+        "path_id",
+        "name",
+        "steps"
+      ],
       "additionalProperties": false,
       "properties": {
-        "path_id": { "type": "string" },
-        "name": { "type": "string" },
+        "path_id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
         "steps": {
           "type": "array",
           "minItems": 1,
           "items": {
             "type": "object",
-            "required": ["order"],
+            "required": [
+              "order"
+            ],
             "additionalProperties": false,
             "properties": {
-              "order": { "type": "integer" },
-              "mitre": { "$ref": "#/$defs/mitre" },
-              "finding_ref": { "type": "string", "description": "finding.code this step exploits" },
-              "asset_ref": { "type": "string", "description": "asset.asset_id" },
-              "movement_scenario": { "type": "string", "description": "이동 시나리오" },
-              "description": { "type": "string" }
+              "order": {
+                "type": "integer"
+              },
+              "mitre": {
+                "$ref": "#/$defs/mitre"
+              },
+              "finding_ref": {
+                "type": "string",
+                "description": "finding.code this step exploits"
+              },
+              "asset_ref": {
+                "type": "string",
+                "description": "asset.asset_id"
+              },
+              "movement_scenario": {
+                "type": "string",
+                "description": "이동 시나리오"
+              },
+              "description": {
+                "type": "string"
+              }
             }
           }
         },
-        "recommendations": { "type": "array", "items": { "type": "string" } }
+        "recommendations": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
       }
     }
   }

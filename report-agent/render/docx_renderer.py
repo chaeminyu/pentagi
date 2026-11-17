@@ -258,6 +258,21 @@ def _control_evidence(doc, data, lang="ko"):
         _tcap(doc, lang, "cap.refusals")
 
 
+def _evidence_appendix(doc, data, lang="ko"):
+    items = data.get("evidence_appendix") or []
+    shown = [(ev, _resolve_image(ev)) for ev in items]
+    shown = [(ev, img) for ev, img in shown if img]
+    if not shown:
+        return
+    doc.add_heading(L(lang, "ea.title"), level=1)
+    doc.add_paragraph(L(lang, "ea.body"))
+    for ev, img in shown:
+        pic = doc.add_paragraph()
+        pic.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        pic.add_run().add_picture(img, width=Cm(15))
+        _fcap(doc, lang, ev.get("caption") or ev.get("type", ""))
+
+
 def render_report(data: dict, output_path: str, lang: str = "ko") -> str:
     from .template_renderer import TEMPLATE, render_from_template
     if TEMPLATE.exists():
@@ -282,6 +297,7 @@ def render_report(data: dict, output_path: str, lang: str = "ko") -> str:
     _finding_details(doc, data["findings"], lang)
     _attack_paths(doc, data.get("attack_paths"), lang)
     _control_evidence(doc, data, lang)
+    _evidence_appendix(doc, data, lang)
     out = Path(output_path)
     out.parent.mkdir(parents=True, exist_ok=True)
     doc.save(str(out))

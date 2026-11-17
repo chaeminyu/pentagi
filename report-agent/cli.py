@@ -9,10 +9,27 @@ Render only, from a findings JSON (no DB/LLM; used for layout iteration):
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+
+
+def _attach_evidence(bundle, doc):
+    """Collect evidence screenshots from EVIDENCE_DIR and attach them to findings
+    (unmatched ones go to an appendix). No-op when EVIDENCE_DIR is unset."""
+    evdir = os.getenv("EVIDENCE_DIR")
+    if not evdir:
+        return
+    from assemble import attach_evidence_images
+    unmatched = attach_evidence_images(bundle, doc.get("findings", []), evdir)
+    if unmatched:
+        doc["evidence_appendix"] = unmatched
+    n = sum(len([e for e in f.get("evidence", []) if e.get("type") == "screenshot"])
+            for f in doc.get("findings", []))
+    print(f"[evidence] attached {n} screenshot(s) to findings, {len(unmatched)} to appendix "
+          f"(from {evdir})", file=sys.stderr)
 
 
 def _validate(data):
@@ -47,7 +64,9 @@ def _load_findings(args):
 
     if args.control_only:
         from assemble import control_only_doc
-        return control_only_doc(bundle)
+        doc = control_only_doc(bundle)
+        _attach_evidence(bundle, doc)
+        return doc
 
     from llm import default_client
     from synthesize import synthesize
@@ -62,6 +81,7 @@ def _load_findings(args):
                 for r in bundle.get("scope_refusals", [])]
     if approvals or refusals:
         doc["control_evidence"] = {"approvals": approvals, "refusals": refusals}
+    _attach_evidence(bundle, doc)
     if args.findings_out:
         Path(args.findings_out).parent.mkdir(parents=True, exist_ok=True)
         Path(args.findings_out).write_text(json.dumps(doc, ensure_ascii=False, indent=2),

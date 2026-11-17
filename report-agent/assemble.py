@@ -6,9 +6,13 @@ HITL audit trail (approvals + scope refusals), with no findings. Lets a real
 report be produced before an LLM key is available.
 """
 
+import os
 import re
 
 _HOST_SPLIT = re.compile(r"=+\s*HOST:\s*(\S+)\s*=+")
+
+_IMG_EXT = (".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp")
+_FILE_TOKEN = re.compile(r"[\w./-]+\.(?:png|jpg|jpeg|gif|bmp|webp)", re.I)
 
 
 def _collect_text(bundle: dict) -> str:
@@ -79,6 +83,112 @@ def derive_engagement(bundle: dict) -> dict:
         "language": flow.get("language") or "Korean",
         "flow_ids": [bundle.get("flow_id")] if bundle.get("flow_id") else [],
     }
+
+
+def _collect_images(evidence_dir: str) -> list:
+    """Image files under evidence_dir (recursive). Each: {path, name}."""
+    out = []
+    for root, _dirs, files in os.walk(evidence_dir):
+        for fn in files:
+            if fn.lower().endswith(_IMG_EXT):
+                out.append({"path": os.path.join(root, fn), "name": fn})
+    return sorted(out, key=lambda x: x["name"])
+
+
+def _iter_subtasks(bundle: dict):
+    for t in bundle.get("tasks", []):
+        for s in t.get("subtasks", []):
+            yield s
+
+
+def _filename_subtask_index(bundle: dict) -> dict:
+    """basename -> subtask_id, from any place a flow records a file it produced
+    (subtask results, terminal commands/output, action results)."""
+    idx = {}
+
+    def scan(text, sub_id):
+        if not text or sub_id is None:
+            return
+        for m in _FILE_TOKEN.findall(str(text)):
+            idx.setdefault(os.path.basename(m), sub_id)
+
+    for s in _iter_subtasks(bundle):
+        scan(s.get("result"), s.get("id"))
+    for p in bundle.get("terminal", []):
+        scan(f"{p.get('command','')}\n{p.get('output','')}", p.get("subtask_id"))
+    for a in bundle.get("actions", []):
+        scan(f"{a.get('result','')}\n{a.get('path','')}\n{a.get('command','')}", a.get("subtask_id"))
+    return idx
+
+
+def _refid_subtask_index(bundle: dict) -> dict:
+    """DB ref id (toolcall / termlog) -> subtask_id, so a finding's evidence
+    db_ref_ids map back to the subtasks that produced them."""
+    idx = {}
+    for a in bundle.get("actions", []):
+        if a.get("id") is not None:
+            idx[a["id"]] = a.get("subtask_id")
+    for p in bundle.get("terminal", []):
+        if p.get("stdin_id") is not None:
+            idx[p["stdin_id"]] = p.get("subtask_id")
+        for oid in p.get("stdout_ids", []) or []:
+            idx[oid] = p.get("subtask_id")
+    return idx
+
+
+def _subtask_title(bundle: dict, sub_id) -> str:
+    for s in _iter_subtasks(bundle):
+        if s.get("id") == sub_id:
+            return s.get("title") or ""
+    return ""
+
+
+def attach_evidence_images(bundle: dict, findings: list, evidence_dir: str) -> list:
+    """Attach screenshot evidence files to the findings they belong to, in place.
+
+    Matching, best-effort and deterministic:
+      1. the subtask that produced the image (filename mentioned in its records)
+         maps to a finding whose evidence cites that subtask;
+      2. else, with a single finding, attach to it;
+      3. else, a filename-token overlap with the finding's url/service/title.
+    Returns the images that matched nothing, for an evidence appendix.
+    """
+    if not evidence_dir or not os.path.isdir(evidence_dir):
+        return []
+    images = _collect_images(evidence_dir)
+    if not images:
+        return []
+    name_sub = _filename_subtask_index(bundle)
+    refid_sub = _refid_subtask_index(bundle)
+    fsubs = [(f, {refid_sub.get(ev.get("db_ref_id")) for ev in f.get("evidence", [])} - {None})
+             for f in findings]
+
+    unmatched = []
+    for img in images:
+        sub = name_sub.get(img["name"])
+        target = None
+        if sub is not None:
+            # a file the flow actually produced/referenced
+            for f, subs in fsubs:
+                if sub in subs:
+                    target = f
+                    break
+            if target is None and len(findings) == 1:
+                target = findings[0]
+        if target is None:
+            toks = [t for t in re.split(r"[^a-z0-9]+", img["name"].lower()) if len(t) > 4]
+            for f, _subs in fsubs:
+                hay = " ".join(str(f.get(k, "")) for k in ("url", "service", "title", "code")).lower()
+                if any(t in hay for t in toks):
+                    target = f
+                    break
+        caption = _subtask_title(bundle, sub) or os.path.splitext(img["name"])[0]
+        item = {"type": "screenshot", "path": img["path"], "caption": caption}
+        if target is not None:
+            target.setdefault("evidence", []).append(item)
+        else:
+            unmatched.append(item)
+    return unmatched
 
 
 def control_only_doc(bundle: dict, engagement: dict | None = None) -> dict:

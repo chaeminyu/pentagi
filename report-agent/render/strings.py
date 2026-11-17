@@ -121,6 +121,9 @@ STR = {
         "cap.checklist": "점검 체크리스트", "cap.tool": "점검 도구", "cap.hitl": "HITL 통제 구간",
         "cap.risk": "위험도별 건수", "cap.master": "모의해킹 점검 결과", "cap.assets": "공격 표면",
         "cap.attackpath": "공격 경로 — {name}", "cap.approvals": "승인 요청", "cap.refusals": "범위 밖 요청 거부",
+        # 증거 부록 (특정 취약점에 자동 연결되지 못한 증거 이미지)
+        "ea.title": "8. 증거 부록 (Evidence Appendix)",
+        "ea.body": "아래는 특정 취약점 항목에 자동으로 연결되지 못한 증거 자료입니다.",
     },
     "en": {
         "hdr.report": "Manual Testing Report",
@@ -197,6 +200,8 @@ STR = {
         "cap.checklist": "Inspection Checklist", "cap.tool": "Testing Tool", "cap.hitl": "HITL Control Tiers",
         "cap.risk": "Findings by Risk", "cap.master": "Penetration Testing Result", "cap.assets": "Attack Surface",
         "cap.attackpath": "Attack Path — {name}", "cap.approvals": "Approval Requests", "cap.refusals": "Out-of-Scope Refusals",
+        "ea.title": "8. Evidence Appendix",
+        "ea.body": "The following evidence could not be matched automatically to a specific finding.",
     },
 }
 
