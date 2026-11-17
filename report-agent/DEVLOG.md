@@ -239,3 +239,46 @@
 - **표지(proprietary 템플릿)는 아직 영문** — "Manual Testing Report" 부제, 법적 고지, "KPMG Samjong Accounting Firm / Digital Cyber Security Service" 등은 `templates/kpmg_template.docx` 텍스트박스에 있음. 국문화하려면 KPMG **공식 국문 문안**이 필요(임의 번역 금지) → 사용자/매니저 확인 후 `_fill_cover`에 런 치환 추가.
 - 데이터값(scope type·timeline step 등)은 라벨이 아니라 입력 데이터 → 실 KR 수행 시 국문으로 들어옴(합성 fixture만 영문).
 - full 파이프라인 1회 실행(실 LLM 키), Scorer 연동(`adapters/scorer.py`)은 기존 TODO 유지.
+
+---
+
+## 2026-11-17 — 실 DB 현황 체크(터널) + 다른 flow 대입 QA 착수
+
+**무엇을 (SSH 터널 PuTTY `-L 5432:localhost:5432`, 로컬에서 `127.0.0.1:5432` 직접 접근):**
+- 접속 정보 실값 확인: `docker exec pgvector env | grep -i postgres` → user `pentagi_user`, db `pentagi_db`(코드 기본값과 일치), 비번은 서버 실제값(= .env 아님).
+- DB 현황 쿼리(읽기 전용)로 flow 인벤토리·tool 분포·agent 역할 확인.
+- 실 `ingest/db.py` 경로로 flow 1·flow 9 bundle 추출(스키마 드리프트 없음 재확인).
+
+**발견:**
+- **flow 14개.** 데이터 보유: flow 3(toolcalls 881), flow 9(974, 모바일 Root 우회·가장 큼), flow 14(439, 운용자 승인 多), flow 4/6/11/12(59~160). flow 1=finished이나 **비어 있음(0건)**, flow 2=failed.
+- **attacker·scorer tool/agent 아직 없음** → Attacker↔Scorer·`adapters/scorer.py` 연동은 계속 대기(현 판단 유지). `config.py` tool/agent 분류 갱신 불필요.
+- agent 역할 = primary_agent/generator/refiner/enricher/coder/memorist/searcher/installer/pentester/reporter(표준). `ask`(HITL) 9건.
+- 스키마 = 우리 `ingest/db.py` SELECT 컬럼과 일치.
+
+**실행한 명령(기록용):**
+```bash
+# EC2(PuTTY)에서 접속 정보 확인
+docker exec pgvector env | grep -i postgres
+# 로컬(터널)에서 현황·추출  (PG* env: PGHOST=127.0.0.1 PGPORT=5432 PGUSER=pentagi_user PGDATABASE=pentagi_db PGPASSWORD=***)
+#   flows / toolcalls 분포 / agent 역할 / flow별 규모 쿼리 (psycopg2)
+python -m ingest.db --flow-id 1 --out data/bundle_flow1.json   # 결과: 비어 있음(0건)
+python -m ingest.db --flow-id 9 --out data/bundle_flow9.json   # 대용량, 추출 진행
+```
+
+**다른 flow 대입 QA(진행):** flow 1 비어 있어 flow 3(웹 정찰)과 성격이 다른 **flow 9(모바일)**로 일반화 검증. 결정론 부분(control-only 렌더)은 키 불필요, full 합성은 사용자가 직접 LLM 키로 실행 예정.
+
+---
+
+## 2026-11-17 — flow3 실보고서 피드백 반영: 말투·TOC 필드 버그·표/그림 캡션
+
+flow3 full 파이프라인을 실 LLM로 돌린 산출물(findings 3·통제증빙·자산 6·공격경로 1) 검토 피드백 4건 반영.
+
+**무엇을:**
+1. **말투 반말→합니다체** — `render/strings.py`의 ko 본문 8곳(ov.bg_body·me.checklist_body·me.hitl_body·es.empty·es.auto·as.body·fd.empty·ce.body)을 "~한다/된다/이다" → "~합니다/됩니다/입니다".
+2. **TOC 필드 버그 수정** — `style._field`가 `OxmlElement("w:fldbegin")`/`"w:fldseparate")`(존재하지 않는 요소)를 생성해 Word가 필드로 인식 못 함 = "목차 업데이트 안 됨"의 원인. `w:fldChar w:fldCharType=begin/separate/end` 표준 구조로 교정. 3개 TOC(Contents `\o`, 표 `\c TABLE`, 그림 `\c FIG`) 모두 정상화.
+3. **표 캡션 → 표 목차** — `style.caption()` 추가: `[표 N] 이름` 단락을 **`[삼정KPMG] 제목2 본문`** 스타일 + `SEQ TABLE` 필드로 생성. `docx_renderer`의 모든 표(12개) 아래에 `_tcap()` 삽입. `TOC \c "TABLE"`가 수집. cap.* 라벨 strings에 ko/en 추가.
+4. **그림 캡션 메커니즘** — `_fcap()`(`[그림 N]`, **`[삼정KPMG] 제목3 본문`**, `SEQ FIG`) 준비. 스크린샷 도입 전이라 현재 0건(dormant), 증거 이미지 추가 시 그림 목차 자동 수집.
+
+**검증:** findings JSON에서 ko/en 재렌더. w:fldbegin 잔존 False, w:fldChar 90, SEQ TABLE 12, 캡션 12단락 모두 styleId KPMG20(제목2 본문), 말투 습니다체 확인. 임포트 회귀 없음.
+
+**남은 것:** 사용자가 Word에서 **Ctrl+A → F9(전체 필드 업데이트)**로 TOC·SEQ 번호 채움. 섹션 헤딩은 Heading 1~3(아웃라인 레벨로 Contents 수집) 유지 — 필요 시 house 헤딩 스타일로 후속 전환 가능. 그림은 스크린샷 툴 도입 후 활성화.

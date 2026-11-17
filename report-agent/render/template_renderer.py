@@ -95,6 +95,7 @@ def render_from_template(data, output_path, lang="ko"):
     toc_page(doc, L(lang, "toc.contents"), 'TOC \\o "1-3" \\h \\z \\u')
     toc_page(doc, L(lang, "toc.tables"), 'TOC \\h \\z \\c "TABLE"')
     toc_page(doc, L(lang, "toc.figures"), 'TOC \\h \\z \\c "FIG"')
+    R._reset_captions()
     R._overview(doc, eng, lang)
     R._methodology(doc, data.get("methodology"), lang)
     R._executive_summary(doc, data, lang)

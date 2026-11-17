@@ -128,24 +128,64 @@ def cover_page(doc, eng):
     doc.add_page_break()
 
 
+# Caption paragraph styles from the KPMG template (B-path). Table captions ride
+# the "제목 2 본문" body style and figure captions the "제목 3 본문" one, each
+# with a SEQ field so Word's table/figure TOC (TOC \c) collects it. Absent in the
+# code-fallback render (A-path) -> _caption_style degrades to Caption/Normal.
+TABLE_CAPTION_STYLE = "[삼정KPMG] 제목2 본문"
+FIGURE_CAPTION_STYLE = "[삼정KPMG] 제목3 본문"
+
+
+def _fldchar(kind):
+    el = OxmlElement("w:fldChar")
+    el.set(qn("w:fldCharType"), kind)
+    return el
+
+
 def _field(paragraph, instruction, placeholder):
-    """Insert a Word field (e.g. a TOC) that updates on open / field refresh."""
-    run = paragraph.add_run()
-    for kind, val in (("begin", None), ("instrText", instruction), ("separate", None)):
-        el = OxmlElement(f"w:fld{kind}" if kind != "instrText" else "w:instrText")
-        if kind == "begin":
-            el.set(qn("w:fldCharType"), "begin")
-        elif kind == "separate":
-            el.set(qn("w:fldCharType"), "separate")
-        else:
-            el.set(qn("xml:space"), "preserve")
-            el.text = instruction
-        run._r.append(el)
+    """A Word field (TOC/SEQ) as the begin/instrText/separate/result/end run
+    sequence Word expects. The result run holds a placeholder until the reader
+    updates fields (right-click or Ctrl+A, F9)."""
+    paragraph.add_run()._r.append(_fldchar("begin"))
+    it = OxmlElement("w:instrText")
+    it.set(qn("xml:space"), "preserve")
+    it.text = f" {instruction} "
+    paragraph.add_run()._r.append(it)
+    paragraph.add_run()._r.append(_fldchar("separate"))
     ph = paragraph.add_run(placeholder)
     ph.italic = True
-    end = OxmlElement("w:fldChar")
-    end.set(qn("w:fldCharType"), "end")
-    paragraph.add_run()._r.append(end)
+    paragraph.add_run()._r.append(_fldchar("end"))
+
+
+def _style_name(doc, *candidates):
+    for name in candidates:
+        try:
+            doc.styles[name]
+            return name
+        except KeyError:
+            continue
+    return "Normal"
+
+
+def caption(doc, seq_id, prefix, text, style_name, number=1):
+    """A centered '[prefix N] text' caption carrying a SEQ <seq_id> field, so a
+    `TOC \\c "<seq_id>"` collects it into the table/figure contents. `number` is
+    written as the field's cached result so the caption reads correctly before any
+    field update; Ctrl+A, F9 recomputes it identically."""
+    p = doc.add_paragraph()
+    p.style = doc.styles[_style_name(doc, style_name, "Caption")]
+    p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    p.add_run(f"[{prefix} ")
+    p.add_run()._r.append(_fldchar("begin"))
+    it = OxmlElement("w:instrText")
+    it.set(qn("xml:space"), "preserve")
+    it.text = f" SEQ {seq_id} \\* ARABIC "
+    p.add_run()._r.append(it)
+    p.add_run()._r.append(_fldchar("separate"))
+    p.add_run(str(number))
+    p.add_run()._r.append(_fldchar("end"))
+    p.add_run(f"] {text}")
+    return p
 
 
 def toc_page(doc, title, instruction):

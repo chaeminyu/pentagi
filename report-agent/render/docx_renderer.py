@@ -15,10 +15,35 @@ from docx import Document
 from docx.shared import Pt
 
 from .strings import L, risk_disp, checklist
-from .style import (cover_page, ensure_styles, kv_table, running_header,
+from .style import (FIGURE_CAPTION_STYLE, TABLE_CAPTION_STYLE, caption,
+                    cover_page, ensure_styles, kv_table, running_header,
                     setup_page, styled_table, toc_page)
 
 RISK_ORDER = {"High": 0, "Medium": 1, "Low": 2, "Info": 3}
+
+
+# Per-render caption counters; reset at the start of each document so numbers
+# are written as correct cached SEQ results (not all "1") without a field update.
+_CAP_SEQ = {"TABLE": 0, "FIG": 0}
+
+
+def _reset_captions():
+    _CAP_SEQ["TABLE"] = 0
+    _CAP_SEQ["FIG"] = 0
+
+
+def _tcap(doc, lang, key, **kw):
+    """Table caption below a table, feeding the table contents (TOC \\c TABLE)."""
+    _CAP_SEQ["TABLE"] += 1
+    caption(doc, "TABLE", L(lang, "cap.table_prefix"), L(lang, key, **kw),
+            TABLE_CAPTION_STYLE, _CAP_SEQ["TABLE"])
+
+
+def _fcap(doc, lang, text):
+    """Figure caption below an image, feeding the figure contents (TOC \\c FIG).
+    Dormant until the screenshot tool adds evidence images."""
+    _CAP_SEQ["FIG"] += 1
+    caption(doc, "FIG", L(lang, "cap.fig_prefix"), text, FIGURE_CAPTION_STYLE, _CAP_SEQ["FIG"])
 
 
 def _overview(doc, eng, lang="ko"):
@@ -31,16 +56,19 @@ def _overview(doc, eng, lang="ko"):
                      [[s.get("no", ""), s.get("type", ""), s.get("service", ""),
                        s.get("url_or_target", ""), s.get("remark", "")] for s in eng["scope"]],
                      widths=[0.99, 2.2, 3.5, 7.0, 3.31])
+        _tcap(doc, lang, "cap.scope")
     if eng.get("timeline"):
         doc.add_heading(L(lang, "ov.timeline"), level=2)
         styled_table(doc, L(lang, "tbl.timeline"),
                      [[t.get("step", ""), t.get("period", "")] for t in eng["timeline"]],
                      widths=[5.96, 11.04])
+        _tcap(doc, lang, "cap.timeline")
     if eng.get("contacts"):
         doc.add_heading(L(lang, "ov.contact"), level=2)
         styled_table(doc, L(lang, "tbl.contacts"),
                      [[c.get("member", ""), c.get("title", ""), c.get("affiliation", ""),
                        c.get("remark", "")] for c in eng["contacts"]])
+        _tcap(doc, lang, "cap.contacts")
 
 
 def _methodology(doc, method, lang="ko"):
@@ -49,6 +77,7 @@ def _methodology(doc, method, lang="ko"):
     doc.add_paragraph(L(lang, "me.checklist_body"))
     rows = [[d[0], d[1], d[2], risk_disp(lang, d[3])] for d in checklist(lang)]
     styled_table(doc, L(lang, "tbl.checklist"), rows, risk_col=3, widths=[2.0, 3.6, 9.1, 2.3])
+    _tcap(doc, lang, "cap.checklist")
 
     tools = (method or {}).get("testing_tools") or []
     if tools:
@@ -56,11 +85,13 @@ def _methodology(doc, method, lang="ko"):
         styled_table(doc, L(lang, "tbl.tool"),
                      [[t.get("tool", ""), t.get("description", "")] for t in tools],
                      widths=[4.74, 12.26])
+        _tcap(doc, lang, "cap.tool")
 
     doc.add_heading(L(lang, "me.hitl"), level=2)
     doc.add_paragraph(L(lang, "me.hitl_body"))
     styled_table(doc, L(lang, "tbl.hitl"), L(lang, "hitl.rows"),
                  widths=[1.5, 1.5, 9.5, 4.5])
+    _tcap(doc, lang, "cap.hitl")
 
 
 def _executive_summary(doc, data, lang="ko"):
@@ -81,6 +112,7 @@ def _executive_summary(doc, data, lang="ko"):
                  [[risk_disp(lang, lvl), risk_counts.get(lvl, 0)]
                   for lvl in ("High", "Medium", "Low", "Info") if risk_counts.get(lvl, 0)],
                  risk_col=0)
+    _tcap(doc, lang, "cap.risk")
 
 
 def _master_table(doc, findings, lang="ko"):
@@ -93,6 +125,7 @@ def _master_table(doc, findings, lang="ko"):
                      f.get("code", ""), risk_disp(lang, f.get("risk_level", "")), f.get("description", "")])
     styled_table(doc, L(lang, "tbl.master"),
                  rows, risk_col=5, widths=[0.8, 1.58, 1.58, 4.72, 2.1, 1.74, 4.5])
+    _tcap(doc, lang, "cap.master")
 
 
 def _mitre_label(m):
@@ -116,6 +149,7 @@ def _attack_surface(doc, data, lang="ko"):
                      a.get("http_status", "-")])
     styled_table(doc, L(lang, "tbl.assets"), rows,
                  widths=[4.0, 2.8, 1.23, 5.0, 3.0, 1.0])
+    _tcap(doc, lang, "cap.assets")
 
 
 def _finding_details(doc, findings, lang="ko"):
@@ -168,6 +202,7 @@ def _attack_paths(doc, paths, lang="ko"):
                          s.get("finding_ref", ""), s.get("movement_scenario", "")])
         styled_table(doc, L(lang, "tbl.attackpath"), rows,
                      widths=[0.95, 5.0, 2.5, 8.55])
+        _tcap(doc, lang, "cap.attackpath", name=p.get("name", ""))
         if p.get("recommendations"):
             doc.add_paragraph(L(lang, "ap.recs")).runs[0].bold = True
             for rec in p["recommendations"]:
@@ -187,11 +222,13 @@ def _control_evidence(doc, data, lang="ko"):
         styled_table(doc, L(lang, "tbl.approvals"),
                      [[a.get("id", ""), a.get("subtask_id", ""), a.get("text", "")] for a in approvals],
                      widths=[0.91, 1.57, 14.5])
+        _tcap(doc, lang, "cap.approvals")
     if refusals:
         doc.add_heading(L(lang, "ce.refusals"), level=2)
         styled_table(doc, L(lang, "tbl.refusals"),
                      [[r.get("id", ""), r.get("text", "")] for r in refusals],
                      widths=[1.08, 15.9])
+        _tcap(doc, lang, "cap.refusals")
 
 
 def render_report(data: dict, output_path: str, lang: str = "ko") -> str:
@@ -209,6 +246,7 @@ def render_report(data: dict, output_path: str, lang: str = "ko") -> str:
     toc_page(doc, L(lang, "toc.contents"), 'TOC \\o "1-3" \\h \\z \\u')
     toc_page(doc, L(lang, "toc.tables"), 'TOC \\h \\z \\c "TABLE"')
     toc_page(doc, L(lang, "toc.figures"), 'TOC \\h \\z \\c "FIG"')
+    _reset_captions()
     _overview(doc, data["engagement"], lang)
     _methodology(doc, data.get("methodology"), lang)
     _executive_summary(doc, data, lang)

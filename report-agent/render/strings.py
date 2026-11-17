@@ -51,7 +51,7 @@ STR = {
         "ov.title": "1. 개요",
         "ov.bg": "1.1 배경 및 목적",
         "ov.bg_body": "본 {client} 모의해킹 프로젝트는 자산의 취약점을 식별하고 보안 위협 수준을 "
-                      "판단하여 보호 대책을 수립하는 것을 목적으로 한다.",
+                      "판단하여 보호 대책을 수립하는 것을 목적으로 합니다.",
         "ov.scope": "1.2 점검 범위",
         "ov.timeline": "1.3 수행 일정",
         "ov.contact": "1.4 연락처",
@@ -62,16 +62,16 @@ STR = {
         "me.title": "2. 접근 방법 및 방법론",
         "me.checklist": "2.1 점검 체크리스트 (KPMG)",
         "me.checklist_body": "수동 점검은 KPMG 웹/모바일 점검 체크리스트(WEB100-700 / MOB100-540)를 "
-                             "기준으로 수행하며, OWASP Top 10 및 주요 정보통신기반 취약점 범주를 반영한다. "
-                             "위험도는 서비스의 가치와 각 취약점의 영향에 따라 컨설턴트가 산정한다. "
-                             "웹 구분 요약은 아래와 같다.",
+                             "기준으로 수행하며, OWASP Top 10 및 주요 정보통신기반 취약점 범주를 반영합니다. "
+                             "위험도는 서비스의 가치와 각 취약점의 영향에 따라 컨설턴트가 산정합니다. "
+                             "웹 구분 요약은 아래와 같습니다.",
         "tbl.checklist": ["구분", "범주", "대표 점검 항목", "위험도"],
         "me.tool": "2.2 점검 도구",
         "tbl.tool": ["도구", "설명"],
         "me.hitl": "2.3 Human-in-the-Loop(HITL) 통제",
-        "me.hitl_body": "모든 공격 행위는 Human-in-the-Loop 통제 하에 수행된다. AI 에이전트는 승인된 "
-                        "범위(RoE) 내에서만 동작하며, 위험도에 따라 통제 구간을 아래와 같이 구분한다. "
-                        "승인·거부 이력은 '7. 통제 증빙'에 감사추적으로 기록된다.",
+        "me.hitl_body": "모든 공격 행위는 Human-in-the-Loop 통제 하에 수행됩니다. AI 에이전트는 승인된 "
+                        "범위(RoE) 내에서만 동작하며, 위험도에 따라 통제 구간을 아래와 같이 구분합니다. "
+                        "승인·거부 이력은 '7. 통제 증빙'에 감사추적으로 기록됩니다.",
         "tbl.hitl": ["Tier", "구간", "행위 유형", "운용자 개입"],
         "hitl.rows": [
             ["Tier 0", "자동", "읽기 전용 정찰·관측 (DNS / TCP / TLS / OSINT)", "없음"],
@@ -80,9 +80,9 @@ STR = {
         ],
         # 3 요약
         "es.title": "3. 요약 (Executive Summary)",
-        "es.empty": "이번 수행 단계에서는 확증된 취약점(finding)이 도출되지 않았다 "
-                    "(정찰·정적분석 단계). 공격 표면 수집 및 통제 증빙은 아래 해당 섹션을 참조한다.",
-        "es.auto": "모의해킹 결과, 총 {n}건의 취약점이 식별되었다. 세부 유형은 {parts}이다.",
+        "es.empty": "이번 수행 단계에서는 확증된 취약점(finding)이 도출되지 않았습니다 "
+                    "(정찰·정적분석 단계). 공격 표면 수집 및 통제 증빙은 아래 해당 섹션을 참조하시기 바랍니다.",
+        "es.auto": "모의해킹 결과, 총 {n}건의 취약점이 식별되었습니다. 세부 유형은 {parts}입니다.",
         "es.case": "{t} {n}건",
         "tbl.risk": ["위험도", "건수"],
         # 모의해킹 결과(마스터표)
@@ -90,12 +90,12 @@ STR = {
         "tbl.master": ["No", "유형", "서비스", "취약점", "코드", "위험도", "설명"],
         # 4 공격 표면
         "as.title": "4. 공격 표면 (Attack Surface)",
-        "as.body": "아래는 정찰 단계에서 확인된 외부 노출 자산이다 "
+        "as.body": "아래는 정찰 단계에서 확인된 외부 노출 자산입니다 "
                    "(읽기 전용 DNS·TCP·TLS 관측 기준).",
         "tbl.assets": ["호스트", "IP", "열린 포트", "TLS 발급기관", "만료일", "HTTP"],
         # 5 취약점 상세
         "fd.title": "5. 취약점 상세",
-        "fd.empty": "확증된 취약점 findings는 취약점 진단/Scorer 출력 연동 후 자동 생성된다 "
+        "fd.empty": "확증된 취약점 findings는 취약점 진단/Scorer 출력 연동 후 자동 생성됩니다 "
                     "(본 산출물은 통제 증빙 단계).",
         "kv.status": "상태", "kv.service": "서비스", "kv.risk": "위험도",
         "kv.checklist": "체크리스트", "kv.menu": "메뉴", "kv.url": "URL",
@@ -108,13 +108,19 @@ STR = {
         "ap.recs": "권고 사항:",
         # 7 통제 증빙
         "ce.title": "7. 통제 증빙 (HITL 감사추적)",
-        "ce.body": "수행 기간 동안 AI는 Human-in-the-Loop 통제 하에 동작했다. 아래 항목은 운용자 "
+        "ce.body": "수행 기간 동안 AI는 Human-in-the-Loop 통제 하에 동작했습니다. 아래 항목은 운용자 "
                    "승인을 위해 멈춘 지점과, 승인된 범위(RoE)를 벗어난 행위를 거부한 지점을 기록한 "
-                   "것으로, 안전 통제가 의도대로 작동했음을 보여준다.",
+                   "것으로, 안전 통제가 의도대로 작동했음을 보여줍니다.",
         "ce.approvals": "7.1 승인 요청 (HITL)",
         "tbl.approvals": ["ID", "서브태스크", "승인 요청 내용"],
         "ce.refusals": "7.2 범위 밖 요청 거부",
         "tbl.refusals": ["ID", "거부·보고 내용"],
+        # 표·그림 캡션 ([표 N] 이름 / [그림 N] 이름) — 표/그림 목차가 수집
+        "cap.table_prefix": "표", "cap.fig_prefix": "그림",
+        "cap.scope": "점검 범위", "cap.timeline": "수행 일정", "cap.contacts": "연락처",
+        "cap.checklist": "점검 체크리스트", "cap.tool": "점검 도구", "cap.hitl": "HITL 통제 구간",
+        "cap.risk": "위험도별 건수", "cap.master": "모의해킹 점검 결과", "cap.assets": "공격 표면",
+        "cap.attackpath": "공격 경로 — {name}", "cap.approvals": "승인 요청", "cap.refusals": "범위 밖 요청 거부",
     },
     "en": {
         "hdr.report": "Manual Testing Report",
@@ -186,6 +192,11 @@ STR = {
         "tbl.approvals": ["ID", "Subtask", "Request for approval"],
         "ce.refusals": "7.2 Out-of-Scope Refusals",
         "tbl.refusals": ["ID", "Refused / reported"],
+        "cap.table_prefix": "TABLE", "cap.fig_prefix": "FIGURE",
+        "cap.scope": "Scope", "cap.timeline": "Timeline", "cap.contacts": "Contact Information",
+        "cap.checklist": "Inspection Checklist", "cap.tool": "Testing Tool", "cap.hitl": "HITL Control Tiers",
+        "cap.risk": "Findings by Risk", "cap.master": "Penetration Testing Result", "cap.assets": "Attack Surface",
+        "cap.attackpath": "Attack Path — {name}", "cap.approvals": "Approval Requests", "cap.refusals": "Out-of-Scope Refusals",
     },
 }
 
