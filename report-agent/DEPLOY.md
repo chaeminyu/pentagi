@@ -29,14 +29,20 @@ docker build -t report-agent .
 PGPW=$(docker exec pgvector env | sed -n 's/^POSTGRES_PASSWORD=//p')
 docker run --rm --network pentagi-network \
   -e PGHOST=pgvector -e PGPORT=5432 \
-  -e PGUSER=postgres -e PGPASSWORD="$PGPW" -e PGDATABASE=pentagidb \
+  -e PGUSER=pentagi_user -e PGPASSWORD="$PGPW" -e PGDATABASE=pentagi_db \
   -e OPEN_AI_KEY="$OPEN_AI_KEY" \
+  -e EVIDENCE_DIR=/data \
+  -v pentagi-data:/data:ro \
   -v "$PWD/out:/out" \
   -v "$PWD/templates:/app/templates:ro" \
   report-agent --flow-id 3 --output /out/kgc.docx --lang ko
 ```
 
 - 결과: `./out/kgc.docx` (국문 기본). 영문본은 `--lang en`.
+- **증거 스크린샷 자동 포함**: `-v pentagi-data:/data:ro -e EVIDENCE_DIR=/data` 가 핵심. report-agent가 볼륨의
+  `screenshots/<flow>/` + `flow-<flow>-data/container/`(= 샌드박스 `/work`)에서 해당 flow 이미지만 긁어
+  취약점에 자동 매칭·임베드. (전제: 에이전트가 증거를 `/work` 아래 저장.) 로컬 개발에선 `EVIDENCE_DIR`을
+  pull 받은 flow 폴더로 지정.
 - LLM 키 없이 통제증빙만: `--control-only` (DB만 읽음, 합성 없음).
 - 템플릿(`templates/kpmg_template.docx`)은 proprietary라 이미지에 안 넣고 **ro 볼륨**으로 마운트.
   없으면 코드 기반 국문 표지로 폴백.

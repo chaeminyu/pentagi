@@ -22,8 +22,9 @@ def _attach_evidence(bundle, doc):
     evdir = os.getenv("EVIDENCE_DIR")
     if not evdir:
         return
-    from assemble import attach_evidence_images
-    unmatched = attach_evidence_images(bundle, doc.get("findings", []), evdir)
+    from assemble import attach_evidence_images, evidence_dirs_for_flow
+    dirs = evidence_dirs_for_flow(evdir, bundle.get("flow_id"))
+    unmatched = attach_evidence_images(bundle, doc.get("findings", []), dirs)
     if unmatched:
         doc["evidence_appendix"] = unmatched
     n = sum(len([e for e in f.get("evidence", []) if e.get("type") == "screenshot"])

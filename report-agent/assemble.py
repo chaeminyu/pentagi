@@ -85,14 +85,37 @@ def derive_engagement(bundle: dict) -> dict:
     }
 
 
-def _collect_images(evidence_dir: str) -> list:
-    """Image files under evidence_dir (recursive). Each: {path, name}."""
-    out = []
-    for root, _dirs, files in os.walk(evidence_dir):
-        for fn in files:
-            if fn.lower().endswith(_IMG_EXT):
-                out.append({"path": os.path.join(root, fn), "name": fn})
+def _collect_images(evidence_dirs) -> list:
+    """Image files under one or more dirs (recursive). Each: {path, name}."""
+    if isinstance(evidence_dirs, str):
+        evidence_dirs = [evidence_dirs]
+    out, seen = [], set()
+    for d in evidence_dirs:
+        if not d or not os.path.isdir(d):
+            continue
+        for root, _dirs, files in os.walk(d):
+            for fn in files:
+                if fn.lower().endswith(_IMG_EXT):
+                    path = os.path.join(root, fn)
+                    if path not in seen:
+                        seen.add(path)
+                        out.append({"path": path, "name": fn})
     return sorted(out, key=lambda x: x["name"])
+
+
+def evidence_dirs_for_flow(base: str, flow_id) -> list:
+    """Flow-scoped evidence dirs under the mounted pentagi-data volume. Falls back
+    to `base` itself (local dev, where it already points at one flow's files)."""
+    if not base:
+        return []
+    scoped = []
+    for sub in (os.path.join("screenshots", str(flow_id)),
+                os.path.join(f"flow-{flow_id}-data", "container"),
+                f"flow-{flow_id}-data"):
+        p = os.path.join(base, sub)
+        if os.path.isdir(p):
+            scoped.append(p)
+    return scoped or [base]
 
 
 def _iter_subtasks(bundle: dict):
@@ -153,8 +176,6 @@ def attach_evidence_images(bundle: dict, findings: list, evidence_dir: str) -> l
       3. else, a filename-token overlap with the finding's url/service/title.
     Returns the images that matched nothing, for an evidence appendix.
     """
-    if not evidence_dir or not os.path.isdir(evidence_dir):
-        return []
     images = _collect_images(evidence_dir)
     if not images:
         return []
