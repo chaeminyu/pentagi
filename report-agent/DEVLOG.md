@@ -304,3 +304,21 @@ flow3 full 파이프라인을 실 LLM로 돌린 산출물(findings 3·통제증�
 **검증(flow 15):** 번들에서 PNG 파일명이 subtask 651 결과에 언급됨 확인. 동일 파일명 플레이스홀더 + 무관 PNG로 테스트 → 전자는 쿠키 finding(5장)에 `[그림 N]`로 임베드(캡션=subtask 제목), 후자는 8장 증거 부록으로. 단일-finding 폴백은 **flow가 실제 참조한 파일에만** 적용(무관 이미지 오부착 방지). 스키마에 evidence_appendix 통과, 임포트 회귀 없음.
 
 **남은 것:** 실 PNG는 EC2 볼륨에 있어 로컬 테스트 땐 1회 pull(배포 컨테이너는 볼륨 마운트로 자동). 실 보고서는 `EVIDENCE_DIR=<png폴더> OPEN_AI_KEY=... cli.py --bundle-in ...` 로 생성.
+
+---
+
+## 2026-11-17 — 증거 자동화 결론 + 배포 셋업 TODO (계획 기록)
+
+**결정:** 증거 스크린샷 자동 포함을 두 단계로.
+- **(A) 로컬 미리보기 — 지금:** flow 15 PNG를 pscp로 1회 당겨 `EVIDENCE_DIR=<폴더> OPEN_AI_KEY=... cli.py --bundle-in data/bundle_flow15.json`로 "스크린샷 들어간 보고서" 모양 확인 후 품질 체크. pscp는 **로컬 개발 한정 임시 단계**(노트북≠EC2)이며 배포하면 사라짐.
+- **(B) 배포 셋업 — 나중:** report-agent를 EC2에 컨테이너로 올리고 `-v pentagi-data:/data:ro -e EVIDENCE_DIR=/data`. 이후 매 실행 `docker run ... --flow-id N` 한 줄 = DB(취약점)+볼륨(스크린샷)+LLM 자동, **수동 파일 단계 0**. 이게 "pentagi에 붙이기"의 최종형.
+
+**완전 자동의 전제(확정):** ① 에이전트가 증거를 `/work` 아래 저장(프롬프트 한 줄; flow 15에서 수행) ② 컨테이너에 pentagi-data 볼륨 ro 마운트 + EVIDENCE_DIR=/data ③ report-agent가 flow 스코프로 수집·subtask 매칭·임베드(구현·커밋 완료 59bc4ef/a59c1e6).
+
+**배포 셋업 TODO(B, 나중):**
+- [ ] report-agent 코드를 EC2로(매니저 pentagi 체크아웃 아님 — `/home/ubuntu/report-agent` 등 별도 폴더). git(포크 브랜치) 또는 pscp.
+- [ ] `docker build -t report-agent .`
+- [ ] `docker run --rm --network pentagi-network -v pentagi-data:/data:ro -e EVIDENCE_DIR=/data -e PGHOST=pgvector -e PGUSER=pentagi_user -e PGPASSWORD=... -e PGDATABASE=pentagi_db -e OPEN_AI_KEY=... -v "$PWD/out:/out" report-agent --flow-id N --output /out/report.docx --lang ko`
+- [ ] 결과 docx만 out/에서 회수. EC2 기존 구조 불변(볼륨은 ro).
+
+**선행 전제(완료):** scraper 비번 동기화(`.env`의 LOCAL_SCRAPER_PASSWORD=somepass) → scraper 캡처 정상화. 단, flow 모델은 tool-use 강한 모델(claude-sonnet-5) 권장(gpt-5.4-mini는 browser 미사용/환각).
