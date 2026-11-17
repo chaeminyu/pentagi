@@ -75,6 +75,10 @@ def ensure_styles(doc):
     normal.font.name = KO_FONT
     normal.font.size = Pt(10)
     normal.element.rPr.rFonts.set(qn("w:eastAsia"), KO_FONT)
+    # breathing room between consecutive paragraphs (description / business impact /
+    # evidence) and before a table that follows body text
+    normal.paragraph_format.space_after = Pt(10)
+    normal.paragraph_format.line_spacing = 1.15
     for lvl, size in ((1, 15), (2, 13), (3, 11)):
         st = doc.styles[f"Heading {lvl}"]
         st.font.name = KO_FONT
@@ -82,6 +86,9 @@ def ensure_styles(doc):
         st.font.color.rgb = NAVY
         st.font.bold = True
         st.element.rPr.rFonts.set(qn("w:eastAsia"), KO_FONT)
+        # space before a sub-heading so sections and tables are visually separated
+        st.paragraph_format.space_before = Pt(6 if lvl == 1 else 16)
+        st.paragraph_format.space_after = Pt(8)
     # each top-level section (Heading 1) starts on a new page
     doc.styles["Heading 1"].paragraph_format.page_break_before = True
 
@@ -175,6 +182,8 @@ def caption(doc, seq_id, prefix, text, style_name, number=1):
     p = doc.add_paragraph()
     p.style = doc.styles[_style_name(doc, style_name, "Caption")]
     p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    p.paragraph_format.space_before = Pt(4)
+    p.paragraph_format.space_after = Pt(12)
     p.add_run(f"[{prefix} ")
     p.add_run()._r.append(_fldchar("begin"))
     it = OxmlElement("w:instrText")
