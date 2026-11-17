@@ -1,0 +1,27 @@
+{
+  "meta": {
+    "title": "ACME 외부 자산 지도",
+    "rootLabel": "ACME",
+    "demo": true,
+    "asOf": "2026-01-15",
+    "engagement": "외부 표면 정찰",
+    "evidenceFile": "observations.txt"
+  },
+  "types": ["VPN", "DRM", "Portal", "Mail", "Web", "HR"],
+  "stat": {
+    "confirmed": ["ok", "TCP 연결 확인"],
+    "timeout": ["warn", "TCP 타임아웃"],
+    "osint": ["cand", "OSINT 후보"]
+  },
+  "assets": [
+    {"id": "gvpn", "host": "gvpn.acme.example.com", "cat": "VPN", "state": "osint", "scope": "in", "basis": "호스트명 gvpn.* · SSL VPN 포털 OSINT 식별", "direct": false, "httpOk": false, "ts": "2026-01-14", "tcp": "직접 연결 미기록", "tls": "미확인", "http": "미확인", "keyobs": "직접 연결 기록 없음 (공개 자료 식별)", "recId": "—", "ev": "공개 출처 상세 미기록"},
+    {"id": "sslvpn", "host": "sslvpn.acme.example.com", "cat": "VPN", "state": "osint", "scope": "in", "basis": "호스트명 sslvpn.* · 연관 VPN 후보", "direct": false, "httpOk": false, "ts": "2026-01-14", "tcp": "직접 관측 미기록", "tls": "미확인", "http": "미확인", "keyobs": "직접 연결 기록 없음 (공개 자료 식별)", "recId": "—", "ev": "공개 출처 상세 미기록"},
+    {"id": "drm", "host": "drmext.acme.example.com", "cat": "DRM", "state": "confirmed", "scope": "in", "basis": "호스트명 drmext · 비표준 포트 18170 개방", "direct": true, "httpOk": false, "ts": "2026-01-15 05:06:37Z", "tcp": "18170 연결 성공 · 443 타임아웃", "tls": "미확인 (443 무응답)", "http": "응답 미수신", "keyobs": "TCP/18170 연결 · 443 타임아웃 · TLS 미확인 · HTTP 응답 미수신", "recId": "REC-04", "ev": "observations.txt › HOST drmext.acme.example.com"},
+    {"id": "eip", "host": "eip.acme.example.com", "cat": "Portal", "state": "confirmed", "scope": "in", "basis": "호스트명 eip (Enterprise Information Portal)", "direct": true, "httpOk": false, "ts": "2026-01-15 05:06:03Z", "tcp": "443 연결 성공", "tls": "*.acme.example.com · 발급기관 예시 · ~2027-02-06", "http": "응답 미수신 (타임아웃)", "keyobs": "TCP/443 연결 · TLS 인증서 수신 · HTTP 응답 미수신", "recId": "REC-03", "ev": "observations.txt › HOST eip.acme.example.com"},
+    {"id": "mail", "host": "mail.acme.example.com", "cat": "Mail", "state": "confirmed", "scope": "in", "basis": "호스트명 mail.* · TLS CN=mail.acme.example.com", "direct": true, "httpOk": false, "ts": "2026-01-15 05:07:26Z", "tcp": "443 연결 성공", "tls": "mail.acme.example.com · 발급기관 예시", "san": "동일 인증서 SAN에 연관 도메인 4개 등재 · 소유·도달 미확인 (a.example.net · b.example.net · c.example.org · d.example.org)", "http": "응답 미수신", "keyobs": "TCP/443 연결 · TLS 인증서 수신 · HTTP 응답 미수신", "recId": "REC-05", "ev": "observations.txt › HOST mail.acme.example.com"},
+    {"id": "root", "host": "acme.example.com", "cat": "Web", "state": "confirmed", "scope": "in", "basis": "루트 도메인 acme.example.com", "direct": true, "httpOk": false, "ts": "2026-01-15 05:04:24Z", "tcp": "443 연결 성공", "tls": "*.acme.example.com · 발급기관 예시", "http": "응답 미수신 (타임아웃)", "keyobs": "TCP/443 연결 · TLS 인증서 수신 · HTTP 응답 미수신", "recId": "REC-01", "ev": "observations.txt › HOST acme.example.com"},
+    {"id": "www", "host": "www.acme.example.com", "cat": "Web", "state": "timeout", "scope": "in", "basis": "대표 웹 www (루트와 동일 IP)", "direct": true, "httpOk": false, "ts": "2026-01-15 05:04:57Z", "tcp": "443 타임아웃 (연결 미확인)", "tls": "미확인", "http": "응답 미수신 (타임아웃)", "keyobs": "TCP/443 타임아웃 · TLS 미확인 · HTTP 응답 미수신", "recId": "REC-02", "ev": "observations.txt › HOST www.acme.example.com"},
+    {"id": "mmem", "host": "m.members.acme.example.com", "cat": "Web", "state": "confirmed", "scope": "in", "basis": "호스트명 m.members (회원 모바일)", "direct": true, "httpOk": false, "ts": "2026-01-15 05:07:59Z", "tcp": "443 연결 성공", "tls": "m.members.acme.example.com · 발급기관 예시", "http": "응답 미수신", "keyobs": "TCP/443 연결 · TLS 인증서 수신 · HTTP 응답 미수신", "recId": "REC-06", "ev": "observations.txt › HOST m.members.acme.example.com"},
+    {"id": "hr", "host": "mghr.acme.example.com", "cat": "HR", "state": "osint", "scope": "out", "basis": "호스트명 mghr · HR 포털 추정", "direct": false, "httpOk": false, "ts": "2026-01-14", "tcp": "직접 관측 미수행 (범위 외)", "tls": "미확인", "http": "미확인", "keyobs": "직접 관측 미수행 (승인 범위 외)", "recId": "—", "ev": "공개 출처 상세 미기록"}
+  ]
+}

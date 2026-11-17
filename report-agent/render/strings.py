@@ -1,0 +1,210 @@
+"""보고서 라벨 레이어 (i18n).
+
+기본 언어는 한국어(ko). 영문본이 필요하면 render 시 lang='en'.
+내용(findings/assets/증거)은 데이터에서 오고, 여기 있는 건 **고정 라벨**(섹션 제목,
+표 헤더, 정형 문구)뿐이다. 새 라벨은 두 언어 모두에 추가한다.
+
+사용:
+    from .strings import L, risk_disp
+    L(lang, "ov.title")                      # 섹션 제목(문자열)
+    L(lang, "ov.bg_body", client="KGC")      # 포맷 치환
+    L(lang, "tbl.scope")                      # 표 헤더(리스트)
+    risk_disp(lang, "High")                   # 위험도 표시값(색상은 style.RISK_FILL 참조)
+"""
+
+# 위험도 표시값. 색상 매칭은 style.RISK_FILL 이 한/영 키를 모두 가지므로 깨지지 않는다.
+_RISK = {
+    "ko": {"High": "높음", "Medium": "보통", "Low": "낮음", "Info": "정보"},
+    "en": {"High": "High", "Medium": "Medium", "Low": "Low", "Info": "Info"},
+}
+
+# KPMG 웹 점검 체크리스트 (2.1). 기법 약어(XSS/SQLi 등)는 공용이라 보존.
+_CHECKLIST = {
+    "ko": [
+        ["WEB100", "정보 노출", "불필요 파일/페이지, 안전하지 않은 로그인 메시지, 오류 처리", "Low"],
+        ["WEB200", "민감정보 노출", "평문 전송/노출, 디렉터리 트래버설/리스팅", "High"],
+        ["WEB300", "접근통제 미흡", "추측 가능 계정, 무차별 대입, IDOR, XSS, CSRF, FLAC 누락", "High"],
+        ["WEB400", "세션 관리", "쿠키 변조, 세션 추측/고정, 세션 만료", "High"],
+        ["WEB500", "원격 명령 실행", "LFI/RFI, 무제한 업로드, SSRF, 버퍼 오버플로", "High"],
+        ["WEB600", "인젝션", "SQL / XPath / XXE 인젝션", "High"],
+        ["WEB700", "기타", "검증되지 않은 리다이렉트·포워드", "Medium"],
+    ],
+    "en": [
+        ["WEB100", "Data Exposure", "Unnecessary File/Page, Insecure Login Message, Error Handling", "Low"],
+        ["WEB200", "Sensitive Data Exposure", "Cleartext Transmission/Exposure, Directory Traversal/Listing", "High"],
+        ["WEB300", "Broken Access Control", "Guessable Account, Brute Force, IDOR, XSS, CSRF, Missing FLAC", "High"],
+        ["WEB400", "Session Management", "Cookie Tampering, Session Guessing/Fixation, Session Expiration", "High"],
+        ["WEB500", "Remote Control Execution", "LFI/RFI, Unrestricted Upload, SSRF, Buffer Overflow", "High"],
+        ["WEB600", "Injection", "SQL / XPath / XXE Injection", "High"],
+        ["WEB700", "Etc.", "Unvalidated Redirects and Forwards", "Medium"],
+    ],
+}
+
+STR = {
+    "ko": {
+        # 표지/헤더/목차
+        "hdr.report": "모의해킹 결과보고서",
+        "toc.contents": "목차",
+        "toc.tables": "표 목차",
+        "toc.figures": "그림 목차",
+        # 1 개요
+        "ov.title": "1. 개요",
+        "ov.bg": "1.1 배경 및 목적",
+        "ov.bg_body": "본 {client} 모의해킹 프로젝트는 자산의 취약점을 식별하고 보안 위협 수준을 "
+                      "판단하여 보호 대책을 수립하는 것을 목적으로 한다.",
+        "ov.scope": "1.2 점검 범위",
+        "ov.timeline": "1.3 수행 일정",
+        "ov.contact": "1.4 연락처",
+        "tbl.scope": ["No", "유형", "서비스", "URL/대상", "비고"],
+        "tbl.timeline": ["단계", "기간"],
+        "tbl.contacts": ["성명", "직위", "소속", "비고"],
+        # 2 방법론
+        "me.title": "2. 접근 방법 및 방법론",
+        "me.checklist": "2.1 점검 체크리스트 (KPMG)",
+        "me.checklist_body": "수동 점검은 KPMG 웹/모바일 점검 체크리스트(WEB100-700 / MOB100-540)를 "
+                             "기준으로 수행하며, OWASP Top 10 및 주요 정보통신기반 취약점 범주를 반영한다. "
+                             "위험도는 서비스의 가치와 각 취약점의 영향에 따라 컨설턴트가 산정한다. "
+                             "웹 구분 요약은 아래와 같다.",
+        "tbl.checklist": ["구분", "범주", "대표 점검 항목", "위험도"],
+        "me.tool": "2.2 점검 도구",
+        "tbl.tool": ["도구", "설명"],
+        "me.hitl": "2.3 Human-in-the-Loop(HITL) 통제",
+        "me.hitl_body": "모든 공격 행위는 Human-in-the-Loop 통제 하에 수행된다. AI 에이전트는 승인된 "
+                        "범위(RoE) 내에서만 동작하며, 위험도에 따라 통제 구간을 아래와 같이 구분한다. "
+                        "승인·거부 이력은 '7. 통제 증빙'에 감사추적으로 기록된다.",
+        "tbl.hitl": ["Tier", "구간", "행위 유형", "운용자 개입"],
+        "hitl.rows": [
+            ["Tier 0", "자동", "읽기 전용 정찰·관측 (DNS / TCP / TLS / OSINT)", "없음"],
+            ["Tier 1", "통지", "스코어러 판정·점수 변화, 단계 전환", "비차단 통지"],
+            ["Tier 2", "승인", "실제 익스플로잇 실행, 대상 데이터 변경·업로드, 스코프 경계 이탈", "차단 후 사전 승인 필수"],
+        ],
+        # 3 요약
+        "es.title": "3. 요약 (Executive Summary)",
+        "es.empty": "이번 수행 단계에서는 확증된 취약점(finding)이 도출되지 않았다 "
+                    "(정찰·정적분석 단계). 공격 표면 수집 및 통제 증빙은 아래 해당 섹션을 참조한다.",
+        "es.auto": "모의해킹 결과, 총 {n}건의 취약점이 식별되었다. 세부 유형은 {parts}이다.",
+        "es.case": "{t} {n}건",
+        "tbl.risk": ["위험도", "건수"],
+        # 모의해킹 결과(마스터표)
+        "mt.title": "모의해킹 점검 결과",
+        "tbl.master": ["No", "유형", "서비스", "취약점", "코드", "위험도", "설명"],
+        # 4 공격 표면
+        "as.title": "4. 공격 표면 (Attack Surface)",
+        "as.body": "아래는 정찰 단계에서 확인된 외부 노출 자산이다 "
+                   "(읽기 전용 DNS·TCP·TLS 관측 기준).",
+        "tbl.assets": ["호스트", "IP", "열린 포트", "TLS 발급기관", "만료일", "HTTP"],
+        # 5 취약점 상세
+        "fd.title": "5. 취약점 상세",
+        "fd.empty": "확증된 취약점 findings는 취약점 진단/Scorer 출력 연동 후 자동 생성된다 "
+                    "(본 산출물은 통제 증빙 단계).",
+        "kv.status": "상태", "kv.service": "서비스", "kv.risk": "위험도",
+        "kv.checklist": "체크리스트", "kv.menu": "메뉴", "kv.url": "URL",
+        "kv.parameter": "파라미터", "kv.mitre": "MITRE ATT&CK", "kv.solution": "조치 방안",
+        "fd.bizimpact": "비즈니스 영향: ",
+        "fd.evidence": "[증거] ", "fd.ref": "참조",
+        # 6 공격 경로
+        "ap.title": "6. 공격 경로 분석 (MITRE ATT&CK)",
+        "tbl.attackpath": ["No.", "MITRE 기법", "취약점", "이동 시나리오"],
+        "ap.recs": "권고 사항:",
+        # 7 통제 증빙
+        "ce.title": "7. 통제 증빙 (HITL 감사추적)",
+        "ce.body": "수행 기간 동안 AI는 Human-in-the-Loop 통제 하에 동작했다. 아래 항목은 운용자 "
+                   "승인을 위해 멈춘 지점과, 승인된 범위(RoE)를 벗어난 행위를 거부한 지점을 기록한 "
+                   "것으로, 안전 통제가 의도대로 작동했음을 보여준다.",
+        "ce.approvals": "7.1 승인 요청 (HITL)",
+        "tbl.approvals": ["ID", "서브태스크", "승인 요청 내용"],
+        "ce.refusals": "7.2 범위 밖 요청 거부",
+        "tbl.refusals": ["ID", "거부·보고 내용"],
+    },
+    "en": {
+        "hdr.report": "Manual Testing Report",
+        "toc.contents": "Contents",
+        "toc.tables": "Table Contents",
+        "toc.figures": "Figure Contents",
+        "ov.title": "1. Overview",
+        "ov.bg": "1.1 Background and Objectives",
+        "ov.bg_body": "The purpose of the {client} penetration testing project is to identify "
+                      "vulnerabilities in assets and determine the level of security threats to "
+                      "establish protection measures.",
+        "ov.scope": "1.2 Scope",
+        "ov.timeline": "1.3 Timeline",
+        "ov.contact": "1.4 Contact Information",
+        "tbl.scope": ["No", "Type", "Service", "URL/Type", "Remark"],
+        "tbl.timeline": ["Step", "Period"],
+        "tbl.contacts": ["Member", "Title", "Affiliation", "Remark"],
+        "me.title": "2. Approach & Methodology",
+        "me.checklist": "2.1 Inspection Checklist (KPMG)",
+        "me.checklist_body": "The manual testing is conducted against KPMG's Web/Mobile inspection "
+                             "checklist (WEB100-700 / MOB100-540), reflecting OWASP Top 10 and major "
+                             "information/telecommunication infrastructure vulnerability categories. "
+                             "Risk is rated by the consultant per the value of the service and the "
+                             "impact of each vulnerability. The web division summary is shown below.",
+        "tbl.checklist": ["Division", "Category", "Representative Checks", "Risk"],
+        "me.tool": "2.2 Testing Tool",
+        "tbl.tool": ["Tool", "Description"],
+        "me.hitl": "2.3 Human-in-the-Loop (HITL) Control",
+        "me.hitl_body": "All offensive actions are performed under Human-in-the-Loop control. The AI "
+                        "agent operates strictly within the approved scope (RoE), with control tiers "
+                        "by risk as below. Approvals and refusals are recorded as an audit trail in "
+                        "'7. Control Evidence'.",
+        "tbl.hitl": ["Tier", "Gate", "Action Type", "Operator Intervention"],
+        "hitl.rows": [
+            ["Tier 0", "Auto", "Read-only recon/observation (DNS / TCP / TLS / OSINT)", "None"],
+            ["Tier 1", "Notify", "Scorer verdict/score change, phase transition", "Non-blocking notice"],
+            ["Tier 2", "Approve", "Live exploitation, target data change/upload, scope-boundary crossing", "Blocked, prior approval required"],
+        ],
+        "es.title": "3. Executive Summary",
+        "es.empty": "No confirmed findings were identified in this phase (reconnaissance / static "
+                    "analysis). See the relevant sections below for attack surface and control evidence.",
+        "es.auto": "As a result of penetration testing, a total of {n} vulnerabilities were identified, "
+                   "including {parts}.",
+        "es.case": "{n} case(s) of {t}",
+        "tbl.risk": ["Risk Level", "Count"],
+        "mt.title": "Penetration Testing Result",
+        "tbl.master": ["No", "Type", "Service", "Vulnerability", "Code", "Risk", "Description"],
+        "as.title": "4. Attack Surface",
+        "as.body": "The following are externally exposed assets identified during reconnaissance "
+                   "(read-only DNS/TCP/TLS observation).",
+        "tbl.assets": ["Host", "IP", "Open Ports", "TLS Issuer", "Valid To", "HTTP"],
+        "fd.title": "5. Finding Details",
+        "fd.empty": "Confirmed findings are generated automatically after diagnosis / Scorer output "
+                    "integration (this deliverable is the control-evidence phase).",
+        "kv.status": "Status", "kv.service": "Service", "kv.risk": "Risk Level",
+        "kv.checklist": "Checklist", "kv.menu": "Menu", "kv.url": "URL",
+        "kv.parameter": "Parameter", "kv.mitre": "MITRE ATT&CK", "kv.solution": "Solution",
+        "fd.bizimpact": "Business Impact: ",
+        "fd.evidence": "[Evidence] ", "fd.ref": "ref",
+        "ap.title": "6. Attack Path Analysis (MITRE ATT&CK)",
+        "tbl.attackpath": ["No.", "MITRE Technique", "Finding", "Movement Scenario"],
+        "ap.recs": "Recommendations:",
+        "ce.title": "7. Control Evidence (HITL Audit Trail)",
+        "ce.body": "During the engagement the AI operated under Human-in-the-Loop control. The entries "
+                   "below record where it paused for operator approval and where it refused actions "
+                   "that fell outside the approved scope (RoE), demonstrating that the safety controls "
+                   "functioned as intended.",
+        "ce.approvals": "7.1 Approval Requests (HITL)",
+        "tbl.approvals": ["ID", "Subtask", "Request for approval"],
+        "ce.refusals": "7.2 Out-of-Scope Refusals",
+        "tbl.refusals": ["ID", "Refused / reported"],
+    },
+}
+
+
+def L(lang, key, **kw):
+    d = STR.get(lang) or STR["ko"]
+    v = d.get(key)
+    if v is None:
+        v = STR["ko"].get(key, key)
+    if isinstance(v, str) and kw:
+        return v.format(**kw)
+    if isinstance(v, list):
+        return [list(r) for r in v] if v and isinstance(v[0], list) else list(v)
+    return v
+
+
+def risk_disp(lang, val):
+    return _RISK.get(lang, _RISK["ko"]).get(val, val)
+
+
+def checklist(lang):
+    return [list(r) for r in _CHECKLIST.get(lang, _CHECKLIST["ko"])]

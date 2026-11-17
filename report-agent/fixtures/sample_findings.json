@@ -1,0 +1,156 @@
+{
+  "schema_version": "1.0",
+  "engagement": {
+    "client": "ACME Corp (SAMPLE / SYNTHETIC)",
+    "project_code": "AC-WEB",
+    "region": "APAC",
+    "project_title": "ACME Web Service Penetration Testing (sample)",
+    "language": "Korean",
+    "scope": [
+      { "no": 1, "type": "Web", "service": "ACME Portal", "url_or_target": "https://portal.acme.example", "remark": "Stage" },
+      { "no": 2, "type": "API", "service": "ACME Open API", "url_or_target": "https://api.acme.example", "remark": "Stage" }
+    ],
+    "timeline": [
+      { "step": "Planning & Reconnaissance", "period": "2026-10-11 ~ 2026-10-17" },
+      { "step": "Vulnerability Scanning/Analysis", "period": "2026-10-18 ~ 2026-11-06" },
+      { "step": "Report and Review", "period": "2026-11-07 ~ 2026-11-13" }
+    ],
+    "contacts": [
+      { "member": "Chaemin Yu", "title": "Consultant", "affiliation": "KPMG", "remark": "Report" }
+    ],
+    "flow_ids": [999]
+  },
+  "methodology": {
+    "checklist_version": "KPMG Web/Mobile Inspection Checklist 2026",
+    "testing_tools": [
+      { "tool": "Burp Suite", "description": "Web proxy that tampers request/response messages" },
+      { "tool": "nmap", "description": "Network/service discovery" }
+    ]
+  },
+  "assets": [
+    {
+      "asset_id": "A1",
+      "host": "portal.acme.example",
+      "ip": "203.0.113.10",
+      "open_ports": [443],
+      "tls": {
+        "subject": "CN=*.acme.example",
+        "issuer": "CN=Example CA",
+        "not_before": "2026-01-05",
+        "not_after": "2027-02-06",
+        "san": ["*.acme.example", "acme.example"]
+      },
+      "http_status": "200",
+      "notes": "Primary customer portal",
+      "source": "observations.txt"
+    },
+    {
+      "asset_id": "A2",
+      "host": "api.acme.example",
+      "ip": "203.0.113.20",
+      "open_ports": [443, 8443],
+      "http_status": "200",
+      "notes": "Non-standard port 8443 open",
+      "source": "toolcall:42"
+    }
+  ],
+  "findings": [
+    {
+      "code": "AC-WEB-2501",
+      "title": "Cleartext Exposure of Sensitive Information",
+      "service": "ACME Portal",
+      "type": "Web",
+      "checklist_code": "WEB220",
+      "division": "WEB200 Sensitive Data Exposure",
+      "risk_level": "High",
+      "status": "Sensitive information such as auth_token and session_key is exposed in plaintext within the HTTP response body.",
+      "menu": "Login > Credential issue",
+      "url": "https://portal.acme.example/api/login",
+      "parameter": "response body (auth_token, session_key)",
+      "solution": "Sensitive values must be removed from responses or transmitted only in a masked form; issue tokens via secure, HttpOnly cookies.",
+      "description": "During credential issuance the server returns the raw authentication token and session key in the JSON response, allowing an attacker who can observe the response to reuse them.",
+      "business_impact": "Account takeover and leakage of customer personal information; potential fines and reputational damage.",
+      "affected_assets": ["A1"],
+      "evidence": [
+        { "type": "termlog", "db_ref_id": 1423, "caption": "Response containing auth_token in cleartext", "excerpt": "HTTP/1.1 200 OK ... {\"auth_token\":\"eyJ...\",\"session_key\":\"...\"}" },
+        { "type": "figure", "path": "/work/acme_web/evidence/fig01_cleartext.png", "caption": "[Fig. 1] Cleartext Exposure of Sensitive Information in Response Value" }
+      ],
+      "mitre": {
+        "tactic_id": "TA0009",
+        "tactic_name": "Collection",
+        "technique_id": "T1552.001",
+        "technique_name": "Unsecured Credentials: Credentials In Files"
+      },
+      "enrichment": {
+        "owasp": "A02:2021-Cryptographic Failures",
+        "cwe": "CWE-319"
+      }
+    },
+    {
+      "code": "AC-WEB-2503",
+      "title": "Broken Access Control",
+      "service": "ACME Open API",
+      "type": "API",
+      "checklist_code": "WEB330",
+      "division": "WEB300 Broken Access Control",
+      "risk_level": "High",
+      "status": "A standard user can access another user's profile data by tampering with the numeric user_id parameter (IDOR).",
+      "menu": "GET /v1/users/{id}",
+      "url": "https://api.acme.example/v1/users/1002",
+      "parameter": "user_id (path)",
+      "solution": "Enforce server-side authorization checks that bind the requested resource to the authenticated principal.",
+      "description": "The API returns any user's profile when the id in the path is changed, with no ownership check on the session.",
+      "business_impact": "Mass leakage of customer personal information; unauthorized data access within the company.",
+      "affected_assets": ["A2"],
+      "evidence": [
+        { "type": "toolcall", "db_ref_id": 88, "caption": "IDOR request", "excerpt": "GET /v1/users/1002 Authorization: Bearer <userA>" }
+      ],
+      "mitre": {
+        "tactic_id": "TA0001",
+        "tactic_name": "Initial Access",
+        "technique_id": "T1190",
+        "technique_name": "Exploit Public-Facing Application"
+      },
+      "enrichment": {
+        "owasp": "A01:2021-Broken Access Control",
+        "cwe": "CWE-639"
+      }
+    }
+  ],
+  "attack_paths": [
+    {
+      "path_id": "P1",
+      "name": "External surface to customer data exfiltration",
+      "steps": [
+        {
+          "order": 1,
+          "mitre": { "tactic_id": "TA0043", "tactic_name": "Reconnaissance", "technique_id": "T1595", "technique_name": "Active Scanning" },
+          "asset_ref": "A2",
+          "movement_scenario": "Discover non-standard open port 8443 on the API host during recon.",
+          "description": "Attack surface enumeration identifies an exposed API endpoint."
+        },
+        {
+          "order": 2,
+          "mitre": { "tactic_id": "TA0001", "tactic_name": "Initial Access", "technique_id": "T1190", "technique_name": "Exploit Public-Facing Application" },
+          "finding_ref": "AC-WEB-2503",
+          "asset_ref": "A2",
+          "movement_scenario": "Abuse IDOR to enumerate other users' records.",
+          "description": "Broken access control grants unauthorized data access."
+        },
+        {
+          "order": 3,
+          "mitre": { "tactic_id": "TA0009", "tactic_name": "Collection", "technique_id": "T1552.001", "technique_name": "Unsecured Credentials: Credentials In Files" },
+          "finding_ref": "AC-WEB-2501",
+          "asset_ref": "A1",
+          "movement_scenario": "Harvest cleartext tokens from portal responses to impersonate victims.",
+          "description": "Cleartext credential exposure enables session reuse and account takeover."
+        }
+      ],
+      "recommendations": [
+        "Close or firewall non-standard ports that are not required for service.",
+        "Enforce object-level authorization on every API resource.",
+        "Never return raw credentials/tokens in response bodies."
+      ]
+    }
+  ]
+}

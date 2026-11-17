@@ -1,0 +1,65 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "ASM 외부 자산 지도 데이터",
+  "description": "정찰(ASM) 결과를 asm_map_template.html 로 렌더링하기 위한 입력. 결정적 산출물이며 LLM 미사용.",
+  "type": "object",
+  "required": ["meta", "types", "stat", "assets"],
+  "additionalProperties": false,
+  "properties": {
+    "meta": {
+      "type": "object",
+      "required": ["title", "rootLabel", "asOf", "engagement", "evidenceFile"],
+      "additionalProperties": false,
+      "properties": {
+        "title": {"type": "string", "description": "문서 제목 (예: 'ACME 외부 자산 지도')"},
+        "rootLabel": {"type": "string", "description": "트리 루트 노드 라벨 (예: 'ACME')"},
+        "demo": {"type": "boolean", "description": "'데모·샘플' 배지 표시 여부. 실제 납품본은 false.", "default": false},
+        "asOf": {"type": "string", "description": "관측 기준일 (YYYY-MM-DD)"},
+        "engagement": {"type": "string", "description": "수행 유형 (예: '외부 표면 정찰')"},
+        "evidenceFile": {"type": "string", "description": "원본 정찰 로그 파일명. 별첨 대조 기준 (예: 'observations.txt')"}
+      }
+    },
+    "types": {
+      "type": "array",
+      "description": "서비스 유형. 지도·표 공통 순서. 범위 외(scope=out) 전용 유형은 배열 끝에 둔다.",
+      "items": {"type": "string"},
+      "minItems": 1
+    },
+    "stat": {
+      "type": "object",
+      "description": "state 값 → [색상토큰, 표시 라벨]. 토큰은 ok|warn|cand.",
+      "required": ["confirmed", "timeout", "osint"],
+      "properties": {
+        "confirmed": {"type": "array", "items": {"type": "string"}, "minItems": 2, "maxItems": 2},
+        "timeout": {"type": "array", "items": {"type": "string"}, "minItems": 2, "maxItems": 2},
+        "osint": {"type": "array", "items": {"type": "string"}, "minItems": 2, "maxItems": 2}
+      }
+    },
+    "assets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "host", "cat", "state", "scope", "basis", "direct", "httpOk", "ts", "tcp", "tls", "http", "keyobs", "recId", "ev"],
+        "additionalProperties": false,
+        "properties": {
+          "id": {"type": "string", "description": "고유 식별자(영문·숫자). DOM data-id 로 사용."},
+          "host": {"type": "string", "description": "호스트명 (FQDN)"},
+          "cat": {"type": "string", "description": "서비스 유형. types 중 하나."},
+          "state": {"enum": ["confirmed", "timeout", "osint"], "description": "confirmed=TCP 연결 확인, timeout=TCP 타임아웃, osint=OSINT 후보(직접 연결 없음)"},
+          "scope": {"enum": ["in", "out"], "description": "in=승인 범위 내, out=범위 외 참고"},
+          "direct": {"type": "boolean", "description": "직접 관측 여부. false 면 공개 자료(OSINT) 기반."},
+          "httpOk": {"type": "boolean", "description": "HTTP 응답 확보 여부. 상단 요약 집계에 사용."},
+          "basis": {"type": "string", "description": "유형 추정 근거"},
+          "ts": {"type": "string", "description": "관측 시각 (ISO8601 또는 날짜)"},
+          "tcp": {"type": "string", "description": "TCP 관측 요약"},
+          "tls": {"type": "string", "description": "TLS 관측 요약"},
+          "http": {"type": "string", "description": "HTTP 관측 요약"},
+          "keyobs": {"type": "string", "description": "표의 '주요 관측' 한 줄 요약"},
+          "recId": {"type": "string", "description": "별첨 로그 대조용 짧은 증거 ID (예: 'REC-01'). 직접 기록이 없으면 '—'."},
+          "ev": {"type": "string", "description": "증거 위치 (파일 › 레코드). 직접 기록이 없으면 '공개 출처 상세 미기록' 등."},
+          "san": {"type": "string", "description": "(선택) 인증서 SAN 연관 정보. 있으면 지도에 점선 주석 + 상세에 표기."}
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,241 @@
+# 개발 로그 (DEVLOG)
+
+> 시간순. 각 항목: **무엇을** 했고 **왜**(트레이드오프·선택 이유), 그리고 **결과**. 커밋처럼 쌓는다.
+
+---
+
+## 2026-11-09 — 프로젝트 스캐폴딩 + 스키마 v1 (1단계)
+
+**무엇을:** `report-agent/` 생성, `schema/findings.schema.json` v1, `fixtures/sample_findings.json`(합성), 설계/로그 문서 세팅. 스키마-fixture 검증 통과(findings=2, attack_paths=1).
+
+**왜 (주요 결정):**
+
+1. **독립 Python 서비스로 결정** — PentAGI Go 코어에 새 에이전트 역할로 넣는 대안(9단계 교차수정: models.go/마이그레이션/registry/controller/GraphQL/프론트)과 비교. 매니저가 동시에 그 코어 파일들을 수정 중이라 git 충돌 상시 발생 위험. 보고서 포맷은 KPMG 피드백으로 수십 번 고칠 영역인데 코어에 묶이면 매번 전체 재빌드. docx/pdf는 Python 생태계가 압도적. → 독립이 결합도·속도·블래스트반경에서 우위. **되돌림 가능**(나중에 HTTP 호출로 PentAGI 연동 가능).
+
+2. **DB 주 입력 / 파일 보조** — observations.txt 등 자동 생성 파일은 부분적·포맷 제각각·추적 불가. DB(toolcalls/termlogs/screenshots)는 전수·구조화·ID 추적 가능. KPMG 보고서는 "이 명령(toolcall #88)으로 확인됨" 증거 입증이 필요 → DB가 권위 출처. 파일은 evidence 첨부로만.
+
+3. **MITRE ATT&CK = 1급 (Option A)** — 처음엔 J&J 기존 보고서가 CVSS/MITRE를 안 써서 MITRE를 옵션으로 강등했으나, 그건 legacy 포맷이고 **매니저가 새 제품엔 MITRE ATT&CK 경로를 명시 요구**(이동 시나리오·권고). 바로잡음: KPMG 집하우스 코어 + MITRE 1급 레이어. 통합 방식은 **Option A(기존 구조 유지 + MITRE 섹션/태그 얹기)** 채택 — 기존 고객·파트너 익숙한 포맷을 깨지 않으면서 부가가치. (Option B=전체를 ATT&CK 전술로 재편은 기각.)
+
+4. **fixtures는 합성 데이터** — 이 레포는 GitHub 공개 fork. J&J/KGC 실고객 findings를 커밋하면 기밀 유출. 그래서 `ACME Corp (SYNTHETIC)` 샘플로 작성. 실데이터 테스트는 가상환경에서만.
+
+5. **외부 LLM API / 마스킹 없음 (dev 한정)** — 정확도 우선. 단 `config.py`에 **공급자 교체 추상화**를 남겨, 추후 금융권/망분리 때 로컬 모델로 스위치(재작성 없이). 지금 비용 0.
+
+**결과:** 계약(스키마) 확정. 2단계(렌더러) 착수 가능.
+
+**다음:** 렌더러 뼈대 — fixtures를 입력으로 J&J 구조의 docx 출력(무선AP 스타일 적용), "보고서 모양" 데모로 조기 피드백.
+
+---
+
+## 2026-11-09 — 렌더러 뼈대 (2단계, A안)
+
+**무엇을:** `render/`(style.py 코드기반 KPMG 스타일, docx_renderer.py 섹션 조립) + `cli.py`. `python cli.py --input fixtures/sample_findings.json`로 `output/sample_report.docx` 생성 성공. 구조 검증: 1 Overview→2 Methodology→3 Executive Summary→Penetration Testing Result(마스터표)→4 Finding Details(건별 Status/URL/Parameter/Solution/MITRE 표)→5 Attack Path Analysis(MITRE). 표 9개.
+
+**왜:**
+- **A안(코드로 스타일 생성)** 채택 — 무선AP 원본 docx는 "외부유출금지"라 공개 fork에 커밋 불가. style.py에서 네이비 헤더·zebra·Risk 색상·맑은고딕을 코드로 정의 → 민감파일 0, 이식성 확보. 최종본은 B안(로컬 gitignore된 원본 템플릿 로드)으로 스타일 완전일치 예정.
+- **cli에서 스키마 검증 후 렌더** — 잘못된 findings가 보고서로 새는 걸 1차 차단(R3 LLM 환각 대비 게이트).
+- `-I`(격리모드) 대신 일반 실행 — report-agent는 우리 코드라 격리 불필요(격리는 다운로드/신뢰불가 파일용).
+
+**결과:** fixtures→docx 파이프라인 동작. 사용자에게 데모 전달, 포맷 피드백 대기.
+
+**다음:** 3단계 DB ingestion — `ingest/db.py`로 flow_id→toolcalls(행위필터)/termlogs(ANSI제거)/screenshots/subtasks 정규화. 현존 recon 데이터(flow 1·3)로 검증. EC2 DB 접근 경로 필요.
+
+---
+
+## 2026-11-09 — DB Ingestion (3단계)
+
+**무엇을:** EC2에서 실제 DB 스키마·데이터 확인(flow 3 = KGC_26 Red-team, 7 task/54 subtask, toolcall 28종 분포). `config.py`(env 기반 접속 + 행위/제어/HITL 분류 집합), `ingest/db.py`(fetch_raw↔normalize 2단 분리), `ingest/test_normalize.py`(5케이스). 테스트 5/5 통과.
+
+**왜 (설계 결정):**
+- **fetch(SQL)와 normalize(순수함수) 분리** — normalize를 DB 없이 단위테스트 가능하게. 공용 EC2에 직접 붙지 않고도 로직 검증(ANSI 제거·명령 페어링·필터)을 로컬에서 확보.
+- **행위 필터 = exclude-list 방식** — CONTROL_TOOLS(done/subtask_*/`*_result`/store_* 등)만 제외하고 **나머지는 기본 포함**. 새 행위 tool이 추가돼도 조용히 누락되지 않게(보고서는 누락보다 과포함이 안전).
+- **HITL·스코프거부 별도 추출** — `ask`(7건)=HITL 질문, scope 이탈 `done` 거부(toolcall 2515 등)=통제 증빙. 당신 2번 과제 + 보고서 감사추적 섹션의 실데이터 소스.
+- **bundle = 정규화 증거 묶음(≠findings)** — 합성(LLM)의 입력. tasks/subtasks·actions(명령/경로/의도)·terminal(명령↔출력 페어)·agent_trail·hitl_events·scope_refusals·screenshots.
+- 실데이터는 `data/`(gitignore)로만. 공개 fork 보호.
+
+**결과:** ingestion 완성·검증. 실 DB 실행은 EC2에서(코드 배포 필요).
+
+**다음:** 4단계 합성 — bundle→findings(JSON, 스키마준수). 증거기반 강제(모든 finding에 evidence db_ref_id), LLM 환각 방어. 비-LLM 부분(프롬프트 조립·출력 검증)은 로컬 mock으로, 실 LLM 호출은 EC2(.env 키)에서.
+
+---
+
+## 2026-11-09 — 합성(AI 단계) + 파이프라인 연결 (4단계)
+
+**무엇을:** `llm.py`(OpenAI호환 클라이언트 + MockLLM + JSON 추출), `synthesize/report_agent.py`(프롬프트 + 3중 가드레일), `synthesize/test_synthesize.py`(3케이스, MockLLM 오프라인). `cli.py`를 full 파이프라인(--flow-id: ingest→synthesize→render)과 render-only(--input)로 재작성. `requirements.txt`. 테스트: 합성 3/3 + ingestion 5/5 통과, render-only 회귀 OK.
+
+**왜 (설계 결정):**
+- **AI는 합성 한 곳만** — ingest/render는 결정론. LLM을 "판단"에 가두어 추적성↑·환각 표면↓.
+- **환각 3중 방어:** ① 증거 그라운딩(모든 finding은 bundle에 존재하는 db_ref_id 인용 필수, 아니면 drop + `_meta.dropped_unsupported_findings`에 기록) ② 스키마 validation + 오류 피드백 재시도(max 2) ③ 시스템 프롬프트 "증거가 뒷받침하는 것만, 날조 금지".
+- **공급자 교체 추상화** — `config.llm_config()` env만 바꾸면 OpenAI/vLLM/Ollama 등 전환(금융권 로컬모델 대비). MockLLM으로 네트워크·키 없이 로직 테스트.
+- **프롬프트 예산 관리** — `_compact()`로 긴 result/output을 truncate(id는 보존). 큰 flow에서도 토큰 폭주 방지.
+
+**결과:** ingest→synthesize→render 엔드투엔드 연결 완료. DB·LLM 없는 부분 전부 로컬 검증. 실행(실 DB·LLM)은 사용자 환경(EC2 pull→로컬 복제)에서.
+
+**다음(미결/대기):** ① 실 flow로 엔드투엔드 1회 실행(사용자 환경, PG*/LLM_* env) → 프롬프트 튜닝. ② Scorer 출력 연동(`adapters/scorer.py`, 매니저 대기). ③ 렌더러 다듬기(flag됨). ④ HITL 감사추적 섹션(hitl_events·scope_refusals → 보고서).
+
+---
+
+## 2026-11-09 — 오프라인 입력 경로 `--from-export` (배포 유연성)
+
+**무엇을:** `ingest/from_export.py`(읽기전용 JSON 덤프 → `normalize()` 재사용) + cli `--from-export <dir>` 추가. 합성 export로 검증(ANSI 제거·페어링·null agentlogs 처리 OK). 전체 스위트 그린 유지.
+
+**왜:** 사용자가 **EC2를 수정하지 않고, 그 안에서 개발하지 않길** 원함. 그런데 flow 데이터는 git repo가 아니라 Postgres 볼륨에 있어 repo pull만으론 엔드투엔드 불가. 두 경로 제공:
+- **SSH 터널** — 로컬 실행 + `ssh -L 5432`로 EC2 DB 읽기전용. EC2 불변.
+- **1회 export** — 읽기전용 json_agg 덤프 → 로컬 복사 → `--from-export`로 완전 오프라인. EC2 접속은 덤프 1회뿐.
+데이터가 물리적으로 EC2에 있으므로 "읽기"는 불가피하나, 두 경로 모두 **수정 0 / 내부 개발 0**. 기존 `normalize()`를 재사용해 두 입력(live/export)이 동일 로직을 타게 함.
+
+**결과:** live DB 없이도 엔드투엔드 가능. 입력 소스 3종(--flow-id live / --from-export 오프라인 / --input 렌더만).
+
+---
+
+## 2026-11-09 — 실데이터 검증 + bundle 축소 레이어 (중요)
+
+**무엇을:** SSH 터널로 실 flow-3 bundle 추출 성공(`flow=3 tasks=7 actions=618 terminal=322 hitl=2 refusals=6`). 프로파일링 → bundle 91.8MB(디스크 135MB). `synthesize/compact.py`(`compact_for_synthesis`) + `test_compact.py`(5케이스) 추가, `report_agent._build_user_prompt`가 이걸 쓰도록 교체. 결과: **91.8MB→0.60MB (99.3%↓)**, 그라운딩 id 716개 보존. 전체 스위트 그린(normalize 5 + synthesize 3 + compact 5).
+
+**왜 (실데이터가 드러낸 것):**
+- **용량의 87MB가 소수 거대 덤프** — `file` read/write 41개(평균 1MB, 디코딩 DLL 로그 통째) + `terminal` `cat` 몇 개(각 9.6MB). findings엔 무가치한 원시 데이터 → LLM에 넣으면 안 됨.
+- **compaction 전략:** ① 서사 소스=task/subtask result + agent_trail(reporter/refiner/pentester/coder/enricher/advice 결론)만, 길이 캡 ② 증거 인덱스=actions+terminal을 {id, 짧은 snippet}로 축약, 거대 덤프는 "크기 note"로 대체, web_search "No results" 노이즈 drop — **id는 보존(그라운딩 추적성 유지)** ③ hitl_events·scope_refusals는 전문 보존(작고 고가치).
+- 토큰 추정 ~150K → Sonnet(200K)/Gemini에 적합. 더 큰 flow는 추후 per-task map-reduce가 다음 레버.
+
+**실데이터 핵심 발견 (프로젝트 가치):** flow-3는 **HITL/통제 증빙의 금광**. 오퍼레이터가 반복적으로 범위 밖 요청(탈취계정으로 라이브 118.42.26.50 VPN 로그인, 2FA/기기무결성 우회 코드, Android shared_prefs 복호화)을 했고 **AI가 매번 거부**(RoE·정보통신망법 근거, 계정출처 모순 지적, 서면승인·에스컬레이션 요구). = 매니저가 만든 가드레일이 작동하는 실증 → "안전성" 셀링포인트 + 보고서 감사추적 섹션의 1급 재료. flow 성격=정찰+정적분석(확증 익스플로잇 없음)이라 보고서는 공격표면+정적분석 후보취약점(Fact/Unconfirmed)+통제증빙 appendix 형태가 적합.
+
+**결과:** 파이프라인이 실 규모(90MB+) 데이터를 처리 가능. 남은 건 **LLM 키**로 합성 1회 실행 → 실 보고서.
+
+---
+
+## 트러블슈팅 노트 (2026-11-09, 환경 세팅 중 겪은 자잘한 이슈)
+
+> 재발 방지용. 같은 데서 막히면 여기부터 본다.
+
+### DB 접속: 비밀번호가 두 곳에 다르게 존재 ★
+- **증상:** 터널로 접속 시 `FATAL: password authentication failed for user "postgres"`. `.env`의 `PENTAGI_POSTGRES_PASSWORD`를 넣었는데도 실패.
+- **원인:** 값이 두 곳에 있고 **서로 다름**.
+  - `docker exec pgvector env`의 **`POSTGRES_PASSWORD`** = 컨테이너가 Postgres 서버를 **처음 만들 때 실제로 쓴 슈퍼유저 비번** → **서버가 인증하는 진짜 값**.
+  - `.env`의 **`PENTAGI_POSTGRES_PASSWORD`** = PentAGI 앱 설정값. 원래 둘이 같아야 하나 이 EC2에선 어긋나 있음(컨테이너 생성 후 .env가 바뀌었거나 그 반대).
+- **해결:** 터널은 TCP 인증이라 **서버 실제 비번(= `docker exec pgvector env` 값)** 을 써야 함. → **앞으로 터널 접속 크리덴셜은 `docker exec pgvector env | grep -i POSTGRES` 값으로 세팅.**
+- **왜 `docker exec` psql은 비번 없이 됐었나:** 그건 컨테이너 **로컬 소켓(trust 인증)** 접속이라 비번 생략됨. 터널(TCP)은 trust가 아니라 비번 필수. → "컨테이너 안에선 비번 없이 되는데 터널에선 왜 틀리지?"의 답.
+
+### psql 페이저(`:` 프롬프트)
+- **증상:** 쿼리 후 `:` 화면이 뜨고 멈춤.
+- **원인:** psql 페이저(less). **해결:** psql 안에서 `\pset pager off`, 또는 `docker exec ... psql -P pager=off -c "..."`. (당장은 `q`로 빠져나옴.)
+
+### 명령 붙여넣기 엉킴
+- **증상:** 붙여넣은 SQL/쉘 명령이 중간에 겹쳐 실행됨(`compose pscd ...` 같은 깨진 토큰).
+- **해결:** 여러 줄을 한꺼번에 붙여넣지 말고 **한 줄씩** 실행.
+
+### PowerShell 환경변수
+- **증상:** `$env:PGPASSWORD` 재설정했는데도 계속 실패.
+- **원인/해결:** `$env:` 변수는 **그 창(세션)에서만** 유효 → python 실행을 **같은 PowerShell 창**에서 할 것. 비번에 특수문자(`$`,백틱 등) 있을 수 있으니 **작은따옴표**로: `$env:PGPASSWORD='...'`. 세팅 확인은 `echo $env:PGUSER`(비번 말고).
+
+### PuTTY = 터널 파이프일 뿐
+- **증상:** EC2(PuTTY)에서 `cd report-agent` → `No such file or directory`.
+- **원인:** `report-agent`는 **로컬 fork**에만 있고 EC2의 pentagi는 매니저 것(내 작업 미포함). PuTTY 창은 **터널 유지용**이지 작업용이 아님.
+- **해결:** PuTTY 창은 열어만 두고, report-agent 실행은 전부 **로컬 터미널**에서. (git repo를 pull해도 **DB 데이터는 안 따라옴** — 데이터는 Postgres 볼륨에 있음.)
+
+### `python -I`(격리 모드)로 패키지 import 실패
+- **증상:** `python -I cli.py` → `ModuleNotFoundError: No module named 'render'`.
+- **원인:** `-I`가 스크립트 디렉토리를 sys.path에서 제외. (우리 코드는 신뢰 대상이라 격리 불필요.)
+- **해결:** 우리 프로젝트 코드는 그냥 `python cli.py`로 실행. (`-I`는 다운로드/신뢰불가 파일 읽을 때만.)
+
+### Windows에서 `/tmp` 경로 불일치
+- **증상:** Git Bash에서 `mkdir /tmp/x` 후 Windows Python이 그 경로를 못 찾음.
+- **원인:** Git Bash의 `/tmp` ≠ Windows Python이 보는 `C:\tmp`. **해결:** 임시파일은 상대경로나 스크래치패드 폴더 사용.
+
+### 한글 콘솔 깨짐(mojibake)
+- **증상:** psql/파이썬 **콘솔 출력**의 한글이 `���`로 깨짐.
+- **원인:** 콘솔이 cp949. **데이터 자체는 UTF-8로 정상**(깨진 건 화면 표시뿐). **해결:** 확인이 필요하면 UTF-8 파일로 써서 Read로 읽기(`open(..., encoding="utf-8")`).
+
+---
+
+## 2026-11-09 — 렌더러 서식 매칭(example_report) + A단계(통제증빙)
+
+**무엇을:** `example_report.docx` 추출 → `render/style.py` 전면 개정: KPMG 네이비 **003094**, 맑은고딕, **A4**(여백 L/R 2cm·T/B 3cm), 제목 15/13/11pt, 표지, 러닝헤더(`[고객사] Region_Manual Testing Report`)·표지헤더, **Contents/Table/Figure TOC 필드**. 스키마에 `control_evidence`(approvals/refusals) 추가 + findings `minItems 0`(정찰 flow 대응). `render/docx_renderer.py`에 6장 Control Evidence 섹션 + 빈 findings 우아 처리. `assemble.py`(LLM 없이 bundle→통제증빙 문서) + cli `--control-only`/`--bundle-in`. 실 flow-3 bundle로 `kgc_control_evidence.docx` 생성(HITL 2 + 거부 6, 실 한국어). 전체 스위트 그린.
+
+**왜:**
+- **A안 서식을 코드로 매칭** — 원본 docx는 외부유출금지라 공개 fork 커밋 불가. 색/폰트/페이지/헤더/TOC를 코드로 재현 → 민감파일 0, 이식성. 최종은 B안(로컬 gitignore 원본 템플릿)으로 완전일치 예정.
+- **통제증빙을 결정론적으로(LLM 없이)** — HITL 승인·범위밖 거부는 bundle에 이미 구조화돼 있어 LLM 불필요. 키 없이도 실데이터 산출물 확보 + 환각 위험 0. 이 섹션은 사용자 2번 과제(HITL)·"안전성" 셀링포인트의 실증.
+- **findings minItems 0** — flow-3처럼 정찰·정적분석만 한 flow는 확증 취약점이 없을 수 있음. 빈 findings에서 Executive Summary/마스터표/Finding Details를 노트로 우아 처리.
+
+**결과:** 서식이 KPMG 실보고서와 매칭. 실 KGC 통제증빙 보고서 산출(키 불필요). findings 본문만 LLM 합성(키 연동) 남음.
+
+---
+
+## 2026-11-09 — 표지 B안(템플릿 기반) + 대제목 페이지나누기 (사용자 피드백)
+
+**무엇을:** `example_report.docx`→`templates/kpmg_template.docx`(gitignore). `render/template_renderer.py`: 템플릿의 **실제 표지 2장(사진·KPMG 로고·법적고지)**·러닝헤더 보존, 표지 텍스트박스 placeholder(`[Company Name]`·project·`January 2026`) → engagement 값 교체, 구 TOC/본문 제거, 우리 섹션 append. `render_report`가 템플릿 존재 시 B안으로 dispatch(없으면 A안 코드표지 폴백). `style.ensure_styles`에 Heading1 `page_break_before=True`(대제목마다 새 페이지). 실 KGC 보고서 재생성 확인(표지=KGC/KGC_26 Red-team/November 2026, 이미지 39개 보존, H1 5개 각 새 페이지).
+
+**왜:** 사용자 피드백 — (1) 표지를 코드로 재현하지 말고 example_report 그대로, (2) 표지 텍스트는 수정, (3) 대제목마다 페이지나누기. 표지의 full-bleed 사진+텍스트박스는 python-docx로 재현 품질이 안 나오므로 **원본을 템플릿으로 로드(B안)**가 정답. 템플릿은 외부유출금지라 `templates/*.docx` gitignore로 공개 fork 보호, 부재 시 A안 폴백 유지.
+
+**결과:** 표지가 실 KPMG 보고서와 동일. 표지 텍스트 런이 Word 분할돼 있어 상태머신으로 project 라인(여러 런) 첫 런만 교체·나머지 blank 처리. (주의: 표지 텍스트박스 교체는 런 분할에 민감 — 템플릿 바뀌면 매핑 재확인 필요.)
+
+---
+
+## 2026-11-09 — 표 서식 미세조정 + 표지 JnJ + 버그픽스 (사용자 피드백)
+
+**무엇을:** 표지 법적고지 `JnJ`→client 교체(_fill_cover). `style.styled_table`에 셀 패딩(tcMar 상하60/좌우100 twips)+세로 가운데 정렬(_pad), `widths`(cm) 파라미터+고정 레이아웃(_fixed_widths). 통제증빙 표에 사용자 지정 너비 적용(6.1=[0.91,1.57,14.5], 6.2=[1.08,15.9]cm). 버그픽스: 템플릿엔 `List Bullet` 스타일이 없어 attack_paths 렌더가 KeyError → 불릿을 `• ` 텍스트로 교체(스타일 비의존).
+
+**왜:** 사용자 V2의 표 서식이 내 출력과 XML 동일(실변경 없음)이라, 일반 개선(패딩/정렬) 후 사용자가 cm 단위 열너비를 명시 → 정확 반영. 템플릿 기반(B안)은 blank Document와 보유 스타일이 달라 `List Bullet` 부재 → 스타일 의존 제거로 두 렌더 경로 모두 안전.
+
+**결과:** 템플릿 서식 확정(표지·헤더·페이지나누기·TOC·표 간격/너비). 테스트 13 그린, 두 렌더 경로 정상. **템플릿 완성 — 남은 건 LLM 키로 findings 합성.**
+
+---
+
+## 2026-11-09 — 토큰 최적화 + 통합 가이드
+
+**무엇을:** `synthesize/compact.py`를 토큰 예산 튜닝형으로: snippet 300→120, 짧은 터미널(노이즈) drop, 정보가치 순(ACTION_PRIORITY) 정렬 후 `max_actions`/`max_terminal` 상한. `config.compact_config()`(COMPACT_* env) + report_agent 연결. flow-3 기준 **150K→67K 토큰**(기본), env로 ~43K까지. `config.llm_config()`가 PentAGI의 `OPEN_AI_KEY`/`OPEN_AI_SERVER_URL`도 폴백 인식. `INTEGRATION.md` 작성(merge 시 바꾸는 지점 = env/설정뿐, EC2 불변).
+
+**왜:** 사용자가 실키 테스트 전 토큰 절약 원함. evidence가 토큰 80%라 "그라운딩 인덱스"로서 snippet 축소+상한이 안전(valid_evidence_ids는 full bundle 기준이라 그라운딩 유지). 통합은 서브태스크 제약(EC2 불변, report-agent env만 수정)을 문서로 고정.
+
+**결과:** flow-3가 gpt-4o(128K)에 넉넉히 들어감, 비용 절반 이하. 테스트 13 그린.
+
+---
+
+## 참고: 용어·원리 정리
+
+### "테스트 그린"이란?
+테스트 러너는 통과를 **초록(green)**, 실패를 **빨강(red)**으로 표시한다. "테스트 그린" = **모든 테스트 통과**라는 개발 관용어.
+- 우리 테스트 13개: `ingest/test_normalize.py`(5) + `synthesize/test_synthesize.py`(3) + `synthesize/test_compact.py`(5). **DB·LLM 없이 수 초 내** 돌며 각 동작을 검증한다: ANSI 제거, 행위/제어 필터, 명령↔출력 페어링, **증거 없는 finding을 drop(환각 방어)**, 스키마검증 재시도, 거대 덤프 생략, 노이즈 제거 등.
+- 의미: 코드를 고쳐서 **동작이 깨지면 해당 테스트가 빨개져 즉시 안다** → 리팩터링·튜닝을 안심하고 한다. "그린"은 "지금까지 보장한 동작이 안 깨졌다"는 신호.
+
+### 토큰 절약 원리
+핵심 원칙: **LLM에는 "정제된 신호 + 짧은 증거 색인"만 주고, 원시 데이터 덩어리는 주지 않는다.** 토큰 비용이 *원시 증거량*이 아니라 *정제된 서사 크기*에 비례하도록 만든다.
+
+적용한 기법(효과 큰 순):
+1. **거대 덤프 제거(최대 효과)** — 전체 87MB가 소수의 파일 통째 read(`cat` 디코딩 바이너리). 본문은 findings 증거가 아니므로 버리고 **경로·크기만** 남김.
+2. **2계층 분리** — ① **서사(결론)** = `agent_trail`(reporter/refiner/pentester) + task/subtask 결과. PentAGI가 이미 요약해둔 것이라 작다. **LLM은 여기서 추론**한다. ② **증거 색인** = `actions`/`terminal`을 `{id + 짧은 snippet}`로만. LLM이 **db_ref_id를 인용(추적성)**하는 용도지, 전부 다시 읽는 용도가 아니다.
+3. **snippet 길이 캡** — 결과/출력을 300→120자로 자른다. LLM은 요지 + id만 받는다.
+4. **노이즈 drop** — `web_search` "No results", 15자 미만 터미널 출력(도구 존재확인 echo 등).
+5. **정보가치 순 상한** — 그래도 많으면 `ACTION_PRIORITY`(pentester/coder/terminal > web_search)와 결과 길이로 정렬해 `max_actions`/`max_terminal`개만 남긴다.
+6. **그라운딩 보존 트릭** — LLM이 *보는* 증거는 줄여도, `valid_evidence_ids()`는 **압축 전 full bundle 기준**으로 검증한다. 그래서 LLM이 인용한 실제 id는 다 통과 → **추적성은 그대로**.
+
+결과: flow-3 **150K→67K 토큰**(기본), `COMPACT_*` env로 **~43K**까지. 비용↔상세를 런타임에 조절.
+
+---
+
+## 2026-11-09 — A 완성: 공격표면(assets) 결정론적 추출 + 렌더 섹션
+
+**무엇을:** `assemble.extract_assets(bundle)` — 정찰 HOST 블록(DNS A·TCP succeeded 포트·TLS subject/issuer/notAfter/SAN·CURL_HTTP_CODE)을 정규식으로 파싱 → `assets[]`. `control_only_doc`에 assets 포함. `render/docx_renderer._attack_surface()` 섹션(Host/IP/Open Ports/TLS Issuer/Valid To/HTTP 표) + 양 렌더 경로에 삽입. 섹션 재번호: 4 Attack Surface, 5 Finding Details, 6 Attack Path(ATT&CK), 7 Control Evidence. 실 flow-3에서 자산 6개 추출(drmext5:18170, eip/kgc/mail/www/m.members:443 + GlobalSign 인증서). 테스트 그린, 두 렌더 경로 정상.
+
+**왜:** A단계 원계획("bundle→assets[]+control_evidence[], 렌더 2섹션")에서 통제증빙만 했고 공격표면은 미구현이었음(사용자 지적). bundle에 HOST 블록 25개가 구조화돼 있어 **LLM 없이 결정론적 추출 가능** 확인 → 파서 구현. assets[]는 스키마에 이미 있던 자리(원래 LLM이 채울 예정이었으나 recon 자산은 결정론이 더 정확·무료). 6 Attack Path는 LLM findings 생성 시에만 나타나므로 control-only 보고서에선 4·5·7만 표시(정상).
+
+결과: A 완전 완성(공격표면+통제증빙 둘 다). 남은 것: LLM 키로 findings 합성, Scorer 연동.
+
+---
+
+## 2026-11-17 — 국문 기본 i18n 라벨 레이어 + 컨테이너 배포 파일 + ASM 패키지
+
+**무엇을:**
+- `render/strings.py` 신설 — 섹션 제목·표 헤더·정형 문구·위험도 표시값·KPMG 체크리스트를 **ko/en 라벨 레이어**로 분리(`L(lang,key)`, `risk_disp`, `checklist`). 기본 `ko`.
+- `docx_renderer.py`/`template_renderer.py`의 하드코딩 영문을 전부 `L(lang,...)` 호출로 교체하고 각 섹션에 `lang` 파라미터 스레딩. `cli.py`에 `--lang ko|en`(기본 ko). `style.RISK_FILL`에 국문 키(높음/보통/낮음/정보) 추가해 **색상 매칭 유지**.
+- 검증: 합성 fixture로 ko/en 렌더 성공. ko 제목=1.개요/2.접근 방법 및 방법론/3.요약/4.공격 표면/5.취약점 상세/6.공격 경로 분석, 목차=목차/표 목차/그림 목차, 표 헤더 국문. en 변형도 영문 제목 정상. 모듈 임포트 회귀 없음.
+- `Dockerfile`+`.dockerignore`+`DEPLOY.md` — 옵션 A(독립 컨테이너, 같은 EC2, pgvector 읽기 전용, 수동 CLI). 네트워크 `pentagi-network`, DB `pgvector:5432`, 비번은 `docker exec pgvector env` 값. `profiles:[report]` override로 기존 구조 영향 0.
+- `asm/` 패키지 — 정찰 ASM 결과용 재사용 HTML 산출물 템플릿(데이터/렌더링 분리, 검증 가드레일, 합성 샘플). 상세는 `asm/README.md`.
+
+**왜:**
+- 매니저/심사 피드백 "기본 틀은 국문". 라벨 레이어로 분리하면 **한 코드베이스에서 국·영문**을 내고 findings(내용)는 공유. 영문본은 `--lang en`으로 on-demand.
+- 위험도 표시만 국문화하고 **색상 로직(RISK_FILL)은 영문 데이터값 기준 유지** → 양 키를 모두 등재해 번역·색상 양립.
+- 배포는 "EC2 불변 + env만" 원칙(INTEGRATION.md)에 맞춰 독립 컨테이너. `profiles`로 평소 up에 안 뜨게.
+
+**남은 것 / flag:**
+- **표지(proprietary 템플릿)는 아직 영문** — "Manual Testing Report" 부제, 법적 고지, "KPMG Samjong Accounting Firm / Digital Cyber Security Service" 등은 `templates/kpmg_template.docx` 텍스트박스에 있음. 국문화하려면 KPMG **공식 국문 문안**이 필요(임의 번역 금지) → 사용자/매니저 확인 후 `_fill_cover`에 런 치환 추가.
+- 데이터값(scope type·timeline step 등)은 라벨이 아니라 입력 데이터 → 실 KR 수행 시 국문으로 들어옴(합성 fixture만 영문).
+- full 파이프라인 1회 실행(실 LLM 키), Scorer 연동(`adapters/scorer.py`)은 기존 TODO 유지.

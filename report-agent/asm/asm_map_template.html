@@ -1,0 +1,252 @@
+<title>KGC 외부 자산 지도</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+  :root{
+    --bg:#ffffff; --panel:#f7f8fa; --canvas:#f2f4f7; --node:#ffffff; --nodeln:#d3d9e1; --line:#97a3b2;
+    --ink:#1f2630; --muted:#687381; --pline:#e4e8ee; --navy:#0b4a86;
+    --ok:#2e8b57; --warn:#bd851a; --cand:#7f8893; --oos:#9154b8;
+    --sans:'Pretendard','Apple SD Gothic Neo','Malgun Gothic','Segoe UI',system-ui,sans-serif;
+    --mono:'IBM Plex Mono',ui-monospace,'Menlo','D2Coding',monospace;
+  }
+  @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+    --bg:#0f1319; --panel:#161b22; --canvas:#141922; --node:#1e2530; --nodeln:#2e3641; --line:#5a6679;
+    --ink:#e7ecf3; --muted:#8b95a3; --pline:#242b35; --navy:#7fb2e8;
+    --ok:#6cb88c; --warn:#dca954; --cand:#9aa4b2; --oos:#c79ad8; color-scheme:dark; }}
+  :root[data-theme="dark"]{
+    --bg:#0f1319; --panel:#161b22; --canvas:#141922; --node:#1e2530; --nodeln:#2e3641; --line:#5a6679;
+    --ink:#e7ecf3; --muted:#8b95a3; --pline:#242b35; --navy:#7fb2e8;
+    --ok:#6cb88c; --warn:#dca954; --cand:#9aa4b2; --oos:#c79ad8; color-scheme:dark; }
+  *{box-sizing:border-box}
+  body{background:var(--bg);color:var(--ink);font-family:var(--sans);margin:0;line-height:1.5}
+  .wrap{padding-left:max(18px,env(safe-area-inset-left,0px));padding-right:max(18px,env(safe-area-inset-right,0px));padding-block:24px;max-width:1120px;margin:0 auto}
+  .hd{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+  h1{font-size:20px;font-weight:700;margin:0;color:var(--navy);letter-spacing:-.01em}
+  .demo{display:inline-block;font-size:11px;font-weight:600;color:var(--muted);border:1px solid var(--pline);border-radius:3px;padding:1px 7px;margin-left:8px;vertical-align:3px}
+  .hmeta{font-size:12px;color:var(--muted);text-align:right;line-height:1.7}
+  .summary{font-size:14.5px;font-weight:500;line-height:1.62;margin:16px 0 4px}
+  .summary b{font-weight:700} .summary .r2{color:var(--muted);font-size:12.5px;font-weight:400;margin-top:5px}
+  .cap{font-size:12.5px;color:var(--muted);margin:0 0 10px}
+  .canvas{background:var(--canvas);border:1px solid var(--pline);border-radius:5px;overflow:hidden}
+  .toolbar{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:7px 12px;border-bottom:1px solid var(--pline)}
+  .toolbar .hint{font-size:11.5px;color:var(--muted)}
+  .controls{display:flex;align-items:center;gap:4px}
+  .controls button{min-height:32px;min-width:32px;padding:3px 10px;background:none;color:var(--ink);border:1px solid transparent;border-radius:4px;font:inherit;font-size:12.5px;cursor:pointer}
+  .controls button:hover:not(:disabled){background:var(--node);border-color:var(--nodeln)}
+  .controls button:disabled{opacity:.4;cursor:default}
+  .controls output{min-width:4ch;text-align:center;font:13px/1 var(--mono);color:var(--muted)}
+  .viewport{height:clamp(410px,58vh,540px);overflow:hidden;touch-action:none;cursor:grab}
+  .viewport.dragging,.viewport.dragging .hostg{cursor:grabbing}
+  .viewport:focus-visible,.controls button:focus-visible{outline:2px solid var(--navy);outline-offset:-2px}
+  .viewport svg{display:block;width:100%;height:100%;user-select:none}
+  .hostg:focus-visible{outline:none}.hostg:focus-visible .nd,.hostg:hover .nd{stroke:var(--navy)}
+  .typeg{cursor:zoom-in}.typeg:hover .typebox{stroke:var(--navy)}
+  @media (max-width:520px){.wrap{padding-inline:12px}.viewport{height:clamp(340px,50vh,440px)}}
+  @media print{.controls,.panel{display:none!important}.viewport{height:430px}}
+  .lnk{fill:none;stroke:var(--line);stroke-width:1.1}
+  .lnk.san{stroke-dasharray:3 3}
+  .rootbox{fill:var(--node);stroke:var(--navy);stroke-width:1.3}
+  .roott{fill:var(--navy);font-size:13px;font-weight:700;font-family:var(--sans)}
+  .typebox{fill:var(--node);stroke:var(--nodeln);stroke-width:1}
+  .type{fill:var(--ink);font-size:12.5px;font-weight:700;font-family:var(--sans)}
+  .nd{fill:var(--node);stroke:var(--nodeln);stroke-width:1}.nd.sel{stroke:var(--navy);stroke-width:1.7}
+  .hn{fill:var(--ink);font-size:13px;font-family:var(--mono);font-weight:500}
+  .hs{fill:var(--ink);font-size:12px;font-family:var(--sans)}
+  .ann{fill:var(--muted);font-size:10.5px;font-family:var(--sans)}
+  .hostg{cursor:pointer}
+  .foot{font-size:11.5px;color:var(--muted);margin-top:14px;line-height:1.6}
+  .legend{display:flex;gap:16px;flex-wrap:wrap;align-items:center;font-size:12px;color:var(--muted);margin:10px 0 0}
+  .legend .ls{display:inline-block;width:18px;border-top:1.4px solid var(--line);vertical-align:middle;margin-right:5px}
+  .legend .ld{display:inline-block;width:18px;border-top:1.4px dashed var(--line);vertical-align:middle;margin-right:5px}
+  .tbl-h{font-size:14px;font-weight:700;margin:22px 0 2px}
+  .tbl-cap{font-size:12px;color:var(--muted);margin:0 0 9px}
+  .tbl-wrap{overflow-x:auto}
+  table{width:100%;border-collapse:collapse;font-size:13px;min-width:520px}
+  thead th{text-align:left;font-weight:600;color:var(--muted);font-size:12px;padding:7px 10px;border-bottom:1.5px solid var(--nodeln)}
+  tbody td{padding:9px 10px;border-bottom:1px solid var(--pline);vertical-align:top}
+  .t-type{color:var(--muted);font-size:11.5px}
+  .hbtn{display:inline-block;margin-top:2px;padding:1px 2px;background:none;border:0;color:var(--navy);font-family:var(--mono);font-size:13px;font-weight:600;cursor:pointer;text-decoration:underline;text-decoration-color:var(--navy);text-decoration-thickness:1.5px;text-underline-offset:3px;border-radius:3px}
+  .hbtn:hover{background:var(--panel)}
+  .hbtn:focus-visible{outline:2px solid var(--navy);outline-offset:1px;text-decoration-thickness:2px}
+  .t-obs{color:var(--ink)} .t-ev{font-family:var(--mono);font-size:12px;color:var(--muted);white-space:nowrap}
+  .dot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:6px;vertical-align:1px}
+  @media (max-width:600px){table{min-width:0}thead th:nth-child(4),tbody td:nth-child(4){display:none}}
+  .panel{position:fixed;right:18px;bottom:18px;width:338px;max-width:calc(100vw - 36px);background:var(--node);border:1px solid var(--nodeln);border-radius:8px;padding:16px 18px;color:var(--ink);box-shadow:0 10px 30px rgba(20,30,50,.18);z-index:20}
+  .panel h3{margin:0 20px 2px 0;font-size:15px;font-family:var(--mono);word-break:break-all;font-weight:600}
+  .panel .purp{color:var(--muted);font-size:12.5px;margin-bottom:10px}
+  .panel .grp{font-size:11px;letter-spacing:.04em;color:var(--navy);font-weight:700;margin:12px 0 5px;border-top:1px solid var(--pline);padding-top:9px}
+  .panel .grp:first-of-type{border-top:0;padding-top:0;margin-top:2px}
+  .panel dl{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:0;font-size:13px}
+  .panel dt{color:var(--muted);white-space:nowrap}.panel dd{margin:0;word-break:break-word}.panel dd.m{font-family:var(--mono);font-size:12.5px}
+  .panel .note{font-size:11.5px;color:var(--muted);margin-top:7px;line-height:1.5}
+  .panel .x{position:absolute;top:10px;right:12px;border:0;background:none;color:var(--muted);font-size:1.2rem;cursor:pointer;line-height:1}
+</style>
+
+<div class="wrap">
+  <div class="hd">
+    <div><h1 id="title"></h1></div>
+    <div class="hmeta" id="hmeta"></div>
+  </div>
+  <div class="summary" id="summary"></div>
+  <p class="cap" id="cap"></p>
+  <section class="canvas" aria-label="외부 자산 지도">
+    <div class="toolbar">
+      <span class="hint">드래그·휠로 탐색 · 유형 클릭 시 확대</span>
+      <div class="controls" role="group" aria-label="지도 배율">
+        <button id="zoom-out" type="button" aria-label="축소" title="축소">−</button>
+        <output id="zoom-value">100%</output>
+        <button id="zoom-in" type="button" aria-label="확대" title="확대">+</button>
+        <button id="zoom-fit" type="button" title="전체 보기">전체 보기</button>
+      </div>
+    </div>
+    <div class="viewport" id="viewport" tabindex="0" aria-label="자산 분포 트리. 드래그 또는 방향키로 이동하고, 휠 또는 더하기·빼기 키로 확대·축소합니다.">
+      <svg id="svg" xmlns="http://www.w3.org/2000/svg" aria-label="외부 자산 분류 트리"><g id="tree"></g></svg>
+    </div>
+  </section>
+  <div class="legend"><span><span class="ls"></span>서비스 유형 분류</span><span><span class="ld"></span>인증서 SAN 연관</span></div>
+
+  <div class="tbl-h">호스트별 관측 결과</div>
+  <p class="tbl-cap">호스트명을 누르면 상세(관측값·분류 근거·증거 참조)가 열립니다.</p>
+  <div class="tbl-wrap"><table>
+    <thead><tr><th>분류 · 호스트</th><th>관측 상태</th><th>주요 관측</th><th>증거</th></tr></thead>
+    <tbody id="tbody"></tbody>
+  </table></div>
+
+  <p class="foot" id="foot"></p>
+</div>
+<div class="panel" id="panel" hidden><button class="x" id="px" aria-label="닫기">×</button><h3 id="pt"></h3><div class="purp" id="pp"></div><div id="pbody"></div></div>
+
+<script>
+/* ============================================================================
+   ASM 외부 자산 지도 — 재사용 템플릿
+   아래 ASM 데이터 블록만 교체하면 지도·표·요약·상세가 자동 재생성됩니다.
+   렌더링 로직(이 블록 아래)은 고정이며 호스트별 하드코딩이 없습니다.
+   집계 규칙: TCP 연결 확인=state 'confirmed' / HTTP 확보=httpOk true /
+             유형별 후보=해당 유형 중 범위 내 state 'osint'.
+   ============================================================================ */
+const ASM = /*__ASM_DATA__*/ null;
+
+/* ===== 렌더링 (고정) ============================================================ */
+const types=ASM.types, stat=ASM.stat, assets=ASM.assets;
+const esc=t=>String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;');
+const cssVar=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const stLabel=a=>a.scope==='out'?'범위 외 참고':stat[a.state][1];
+const stTok=a=>a.scope==='out'?'oos':stat[a.state][0];
+const ordered=[...assets].sort((a,b)=>types.indexOf(a.cat)-types.indexOf(b.cat)); // 범위 외 유형이 types 끝 → 표 맨 아래
+
+document.getElementById('title').innerHTML=esc(ASM.meta.title)+(ASM.meta.demo?'<span class="demo">데모 · 샘플</span>':'');
+document.getElementById('hmeta').innerHTML=`관측 기준일 ${esc(ASM.meta.asOf)}<br>수행 유형 : ${esc(ASM.meta.engagement)}`;
+document.getElementById('cap').textContent='서비스 유형별 외부 자산 및 후보 호스트의 분포입니다. 포트·TLS·HTTP 관측값은 아래 표에서, 분류 근거·증거는 호스트 상세에서 확인합니다.';
+
+/* 가로 트리(좌→우); 유형 카드=이름만; 형제는 공유 스파인에서 분기 */
+const rootX=12,rootW=84,rootH=40, typeX=168,typeW=96,typeH=30, hostX=330,nodeW=182,nodeH=33;
+const marginY=16,rowH=37,groupGap=10;
+const bX1=(rootX+rootW+typeX)/2, bX2=(typeX+typeW+hostX)/2;
+let cur=marginY+nodeH/2; const leaves=[]; const typeY={}; const typeRange={};
+types.forEach((t,ti)=>{ const hs=assets.filter(a=>a.cat===t), ys=[];
+  hs.forEach(a=>{ leaves.push({a,y:cur}); ys.push(cur); cur+=rowH; });
+  if(ys.length){ typeY[t]=(ys[0]+ys[ys.length-1])/2; typeRange[t]=[ys[0],ys[ys.length-1]]; }
+  if(ti<types.length-1) cur+=groupGap; });
+const drawnTypes=types.filter(t=>t in typeY);
+const allTY=drawnTypes.map(t=>typeY[t]); const rootY=(Math.min(...allTY)+Math.max(...allTY))/2;
+const annX=hostX+nodeW+12; const totalW=Math.max(hostX+nodeW, annX+150)+12, H=cur-rowH+marginY+nodeH/2;
+const Vl=(x,y1,y2,c='lnk')=>`<line class="${c}" x1="${x}" y1="${y1}" x2="${x}" y2="${y2}" vector-effect="non-scaling-stroke"/>`;
+const Lh=(x1,x2,y,c='lnk')=>`<line class="${c}" x1="${x1}" y1="${y}" x2="${x2}" y2="${y}" vector-effect="non-scaling-stroke"/>`;
+
+let s='<style>text{dominant-baseline:middle}</style>';
+s+=Lh(rootX+rootW,bX1,rootY); s+=Vl(bX1,Math.min(...allTY),Math.max(...allTY));
+drawnTypes.forEach(t=> s+=Lh(bX1,typeX,typeY[t]));
+s+=`<rect class="rootbox" x="${rootX}" y="${rootY-rootH/2}" width="${rootW}" height="${rootH}" rx="4"/><text class="roott" x="${rootX+rootW/2}" y="${rootY}" text-anchor="middle">${esc(ASM.meta.rootLabel)}</text>`;
+drawnTypes.forEach(t=>{
+  s+=`<g class="typeg" data-t="${t}"><rect class="typebox" x="${typeX}" y="${typeY[t]-typeH/2}" width="${typeW}" height="${typeH}" rx="4"/>`;
+  s+=`<text class="type" x="${typeX+typeW/2}" y="${typeY[t]}" text-anchor="middle">${esc(t)}</text></g>`;
+  const [y0,y1]=typeRange[t]; s+=Lh(typeX+typeW,bX2,typeY[t]); if(y1>y0) s+=Vl(bX2,y0,y1);
+  assets.filter(a=>a.cat===t).forEach(a=>{ const hy=leaves.find(x=>x.a===a).y;
+    s+=Lh(bX2,hostX,hy);
+    s+=`<g class="hostg" data-id="${a.id}" tabindex="0" role="button" aria-label="${esc(a.host)} 상세">`;
+    s+=`<rect class="nd" x="${hostX}" y="${hy-nodeH/2}" width="${nodeW}" height="${nodeH}" rx="3"/>`;
+    s+=`<text class="hn" x="${hostX+11}" y="${hy-5}">${esc(a.host)}</text>`;
+    s+=`<circle cx="${hostX+14}" cy="${hy+9}" r="3" fill="${cssVar('--'+stTok(a))}"/><text class="hs" x="${hostX+23}" y="${hy+9}">${esc(stLabel(a))}</text></g>`;
+    if(a.san){ s+=`<line class="lnk san" x1="${hostX+nodeW}" y1="${hy}" x2="${annX}" y2="${hy}" vector-effect="non-scaling-stroke"/>`;
+      s+=`<text class="ann" x="${annX+4}" y="${hy}"><title>${esc(a.san)}</title>↳ SAN 연관 · 미확인</text>`; }
+  });
+});
+const tree=document.getElementById('tree'); tree.innerHTML=s;
+
+/* 호스트 표 — 지도 순서, 호스트명=버튼(키보드 접근) */
+document.getElementById('tbody').innerHTML=ordered.map(a=>
+  `<tr><td><div class="t-type">${esc(a.cat)}</div><button type="button" class="hbtn" data-id="${a.id}">${esc(a.host)}</button></td>`+
+   `<td><span class="dot" style="background:${cssVar('--'+stTok(a))}"></span>${esc(stLabel(a))}</td>`+
+   `<td class="t-obs">${esc(a.keyobs)}</td><td class="t-ev">${esc(a.recId)}</td></tr>`).join('');
+document.getElementById('tbody').addEventListener('click',e=>{ const b=e.target.closest('.hbtn'); if(b)openPanel(byId[b.dataset.id]); });
+
+document.getElementById('foot').textContent=`데모 · 샘플 데이터입니다. 실제 제출 패키지에는 원본 정찰 로그(${ASM.meta.evidenceFile})와 승인 범위 자료를 별첨하며, 표의 증거 ID(REC-xx)는 별첨 로그의 동일 레코드에 1:1로 대응합니다. 집계는 관측 근거 기준(타임아웃·OSINT 후보는 TCP 연결 확인에서 제외).`;
+
+const byId=Object.fromEntries(assets.map(a=>[a.id,a]));
+const panel=document.getElementById('panel');
+function openPanel(a){
+  document.querySelectorAll('.nd.sel').forEach(n=>n.classList.remove('sel'));
+  const g=document.querySelector(`.hostg[data-id="${a.id}"] .nd`); if(g) g.classList.add('sel');
+  const src=a.direct?`<dt>관측 지점</dt><dd>외부 인터넷 (직접 관측)</dd>`
+                    :`<dt>식별 출처</dt><dd>공개 자료 (OSINT)</dd><dt>직접 관측</dt><dd>미수행 / 미기록</dd>`;
+  const sanRow=a.san?`<dt>SAN</dt><dd>${esc(a.san)}</dd>`:'';
+  const recLine=a.recId==='—'?esc(a.ev):`${esc(a.recId)} · ${esc(a.ev)}`;
+  const note=a.direct
+    ?`별첨 정찰 로그(${esc(ASM.meta.evidenceFile)})에서 동일 레코드 번호 ${esc(a.recId)}로 대조하세요.`
+    :`직접 연결 기록이 없어 별첨 로그에 대응 레코드가 없습니다. 공개 자료 기반 후보입니다.`;
+  document.getElementById('pt').textContent=a.host;
+  document.getElementById('pp').textContent=`분류 ${a.cat} · ${a.scope==='out'?'승인 범위 외':'범위 내'}`;
+  document.getElementById('pbody').innerHTML=
+    `<div class="grp">관측 결과</div><dl><dt>상태</dt><dd>${esc(stLabel(a))}</dd><dt>TCP</dt><dd>${esc(a.tcp)}</dd><dt>TLS</dt><dd>${esc(a.tls)}</dd>${sanRow}<dt>HTTP</dt><dd>${esc(a.http)}</dd></dl>`+
+    `<div class="grp">유형 추정</div><dl><dt>근거</dt><dd>${esc(a.basis)}</dd></dl>`+
+    `<div class="grp">증거 참조</div><dl>${src}<dt>시각</dt><dd class="m">${esc(a.ts)}</dd><dt>레코드</dt><dd class="m">${recLine}</dd></dl><div class="note">${note}</div>`;
+  panel.hidden=false;
+}
+const viewport=document.getElementById('viewport'), zoomIn=document.getElementById('zoom-in'), zoomOut=document.getElementById('zoom-out'), zoomValue=document.getElementById('zoom-value');
+const pointers=new Map(); const view={x:0,y:0,scale:1,fit:1,fitted:true}; let dragged=false;
+function localPoint(cx,cy){ const r=viewport.getBoundingClientRect(); return {x:cx-r.left,y:cy-r.top}; }
+function center(){ return {x:viewport.clientWidth/2,y:viewport.clientHeight/2}; }
+function maxZoom(){ return Math.max(2.5,view.fit*4); }
+function limitOffset(o,size,content){ if(content<=size) return (size-content)/2; const m=Math.min(42,size/4); return Math.min(m,Math.max(size-content-m,o)); }
+function renderView(){ view.x=limitOffset(view.x,viewport.clientWidth,totalW*view.scale); view.y=limitOffset(view.y,viewport.clientHeight,H*view.scale); tree.setAttribute('transform',`translate(${view.x} ${view.y}) scale(${view.scale})`); zoomValue.textContent=`${Math.round(view.scale*100)}%`; zoomOut.disabled=view.scale<=view.fit+0.001; zoomIn.disabled=view.scale>=maxZoom()-0.001; }
+function measureFit(){ const inset=viewport.clientWidth<500?10:18; view.fit=Math.max(0.01,Math.min((viewport.clientWidth-2*inset)/totalW,(viewport.clientHeight-2*inset)/H,1.9)); }
+function fitTree(){ measureFit(); const m=center(); view.scale=view.fit; view.x=m.x-totalW*view.scale/2; view.y=m.y-H*view.scale/2; view.fitted=true; renderView(); }
+function zoomAt(scale,from,to=from){ const n=Math.max(view.fit,Math.min(maxZoom(),scale)); const r=n/view.scale; view.x=to.x-(from.x-view.x)*r; view.y=to.y-(from.y-view.y)*r; view.scale=n; if(n===view.fit){fitTree();return;} view.fitted=false; renderView(); }
+function panBy(x,y){ view.x+=x; view.y+=y; renderView(); }
+function focusType(t){ const [y0,y1]=typeRange[t]; const cx=(typeX+hostX+nodeW)/2, cy=(y0+y1)/2; const sc=Math.max(view.fit,Math.min(maxZoom(),1.3)); view.scale=sc; view.x=center().x-cx*sc; view.y=center().y-cy*sc; view.fitted=false; renderView(); }
+zoomIn.addEventListener('click',()=>zoomAt(view.scale*1.25,center())); zoomOut.addEventListener('click',()=>zoomAt(view.scale/1.25,center())); document.getElementById('zoom-fit').addEventListener('click',fitTree);
+viewport.addEventListener('wheel',e=>{ e.preventDefault(); const u=e.deltaMode===1?16:e.deltaMode===2?viewport.clientHeight:1; zoomAt(view.scale*Math.exp(-e.deltaY*u*0.002),localPoint(e.clientX,e.clientY)); },{passive:false});
+viewport.addEventListener('pointerdown',e=>{ if(e.button!==0||pointers.size>=2)return; if(pointers.size===0)dragged=false; const p=localPoint(e.clientX,e.clientY); pointers.set(e.pointerId,{start:p,last:p}); });
+function midpoint(a,b){ return {x:(a.x+b.x)/2,y:(a.y+b.y)/2}; } function distance(a,b){ return Math.hypot(a.x-b.x,a.y-b.y); }
+viewport.addEventListener('pointermove',e=>{ const pt=pointers.get(e.pointerId); if(!pt)return; const p=localPoint(e.clientX,e.clientY);
+  if(pointers.size===2){ const o=[...pointers.values()].find(i=>i!==pt); const od=distance(pt.last,o.last); if(od<1){pt.last=p;return;} dragged=true; zoomAt(view.scale*distance(p,o.last)/od,midpoint(pt.last,o.last),midpoint(p,o.last)); }
+  else { if(!dragged&&distance(p,pt.start)<5)return; dragged=true; panBy(p.x-pt.last.x,p.y-pt.last.y); }
+  if(!viewport.hasPointerCapture(e.pointerId))viewport.setPointerCapture(e.pointerId); viewport.classList.add('dragging'); pt.last=p; });
+function finishPointer(e){ const pt=pointers.get(e.pointerId); if(!pt)return; pointers.delete(e.pointerId); if(!pointers.size)viewport.classList.remove('dragging'); }
+window.addEventListener('pointerup',finishPointer); window.addEventListener('pointercancel',finishPointer);
+viewport.addEventListener('click',e=>{ if(dragged&&e.detail!==0)return; const h=e.target.closest('.hostg'); if(h){openPanel(byId[h.dataset.id]);return;} const t=e.target.closest('.typeg'); if(t)focusType(t.dataset.t); });
+viewport.addEventListener('keydown',e=>{ const n=e.target.closest('.hostg'); if(n&&(e.key==='Enter'||e.key===' ')){ e.preventDefault(); openPanel(byId[n.dataset.id]); return; }
+  const off={ArrowLeft:[40,0],ArrowRight:[-40,0],ArrowUp:[0,40],ArrowDown:[0,-40]};
+  if(e.key in off)panBy(...off[e.key]); else if(e.key==='+'||e.key==='=')zoomAt(view.scale*1.25,center()); else if(e.key==='-')zoomAt(view.scale/1.25,center()); else if(e.key==='0'||e.key==='Home')fitTree(); else return; e.preventDefault(); });
+function closePanel(){ panel.hidden=true; document.querySelectorAll('.nd.sel').forEach(n=>n.classList.remove('sel')); }
+document.getElementById('px').addEventListener('click',closePanel);
+document.addEventListener('keydown',e=>{ if(e.key==='Escape'&&!panel.hidden)closePanel(); });
+fitTree();
+new ResizeObserver(()=>{ if(view.fitted)fitTree(); else { measureFit(); zoomAt(view.scale,center()); } }).observe(viewport);
+
+/* 상단 요약 — 데이터에서 생성(핵심: TCP 연결은 확인됐으나 HTTP 응답 확보 여부) */
+const ins=assets.filter(a=>a.scope==='in');
+const cf=ins.filter(a=>a.state==='confirmed').length;
+const to=ins.filter(a=>a.state==='timeout').length;
+const os=ins.filter(a=>a.state==='osint').length;
+const out=assets.filter(a=>a.scope==='out').length;
+const httpOk=ins.filter(a=>a.httpOk).length;
+const vpnOsint=assets.filter(a=>a.cat==='VPN'&&a.scope==='in'&&a.state==='osint').length;
+let line1=`범위 내 호스트 <b>${ins.length}</b>개 중 <b>${cf}</b>개에서 TCP 연결을 확인했습니다. `;
+line1+= httpOk===0
+  ? `다만 HTTP 응답을 확보한 호스트는 없어(전 구간 응답 미수신·타임아웃), 서비스 노출 여부는 추가 확인이 필요합니다.`
+  : `이 중 <b>${httpOk}</b>개에서 HTTP 응답을 확보했습니다.`;
+const vpnLine = vpnOsint>0 ? ` VPN 후보 ${vpnOsint}개는 공개 자료로만 식별했으며, 직접 연결 기록은 없습니다.` : '';
+document.getElementById('summary').innerHTML=
+ `<div>${line1}${vpnLine}</div>`+
+ `<div class="r2">TCP 연결 확인 ${cf} · TCP 타임아웃 ${to} · OSINT 후보 ${os} · 범위 외 참고 ${out}</div>`;
+</script>

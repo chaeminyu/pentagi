@@ -1,0 +1,14 @@
+# 이미지에 넣지 않을 것 (민감/불필요)
+.git/
+__pycache__/
+*.pyc
+data/              # 실 고객 bundle/export (gitignore됨)
+output/            # 생성 산출물
+templates/         # proprietary KPMG 템플릿 — 런타임에 ro 볼륨으로 마운트
+asm/out/           # ASM 렌더 산출물
+*.docx
+~$*.docx
+heads.txt
+ensecs.txt
+fmt_scan.txt
+.env

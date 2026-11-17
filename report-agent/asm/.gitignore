@@ -1,0 +1,8 @@
+# 렌더 산출물 — 실 고객 데이터가 섞일 수 있으므로 커밋 금지
+out/
+*_asm_map.html
+
+# 실 데이터 입력 (합성 sample_asm.json 만 커밋)
+kgc*.json
+*_real.json
+*_client.json

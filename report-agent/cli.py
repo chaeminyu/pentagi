@@ -1,0 +1,104 @@
+"""CLI entry for the report agent.
+
+Full pipeline (needs DB + LLM env; run on the EC2-side / your own env):
+    PGPASSWORD=... LLM_API_KEY=... python cli.py --flow-id 3 --output output/kgc.docx
+
+Render only, from a findings JSON (no DB/LLM; used for layout iteration):
+    python cli.py --input fixtures/sample_findings.json --output output/sample.docx
+"""
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+
+
+def _validate(data):
+    try:
+        import jsonschema
+    except ImportError:
+        print("[warn] jsonschema not installed; skipping validation", file=sys.stderr)
+        return
+    schema = json.loads((HERE / "schema" / "findings.schema.json").read_text(encoding="utf-8"))
+    jsonschema.validate({k: v for k, v in data.items() if not k.startswith("_")}, schema)
+
+
+def _load_findings(args):
+    """Return the findings doc either from --input or by running ingest+synthesize for --flow-id."""
+    if args.input:
+        return json.loads(Path(args.input).read_text(encoding="utf-8"))
+
+    if args.from_export:
+        from ingest import build_bundle_from_export
+        bundle = build_bundle_from_export(args.from_export)
+    elif args.bundle_in:
+        bundle = json.loads(Path(args.bundle_in).read_text(encoding="utf-8"))
+    else:
+        from ingest import build_bundle
+        bundle = build_bundle(args.flow_id)
+
+    if args.bundle_out:
+        Path(args.bundle_out).parent.mkdir(parents=True, exist_ok=True)
+        Path(args.bundle_out).write_text(json.dumps(bundle, ensure_ascii=False, indent=2, default=str),
+                                         encoding="utf-8")
+        print(f"Bundle written: {args.bundle_out}")
+
+    if args.control_only:
+        from assemble import control_only_doc
+        return control_only_doc(bundle)
+
+    from llm import default_client
+    from synthesize import synthesize
+    doc = synthesize(bundle, default_client())
+    # assets and control-evidence are more reliable deterministically than from the LLM
+    from assemble import extract_assets
+    doc["assets"] = extract_assets(bundle)
+    approvals = [{"id": h.get("id"), "subtask_id": h.get("subtask_id"),
+                  "text": h.get("question") or h.get("intent") or ""}
+                 for h in bundle.get("hitl_events", [])]
+    refusals = [{"id": r.get("id"), "text": r.get("message", "")}
+                for r in bundle.get("scope_refusals", [])]
+    if approvals or refusals:
+        doc["control_evidence"] = {"approvals": approvals, "refusals": refusals}
+    if args.findings_out:
+        Path(args.findings_out).parent.mkdir(parents=True, exist_ok=True)
+        Path(args.findings_out).write_text(json.dumps(doc, ensure_ascii=False, indent=2),
+                                           encoding="utf-8")
+        print(f"Findings written: {args.findings_out}")
+    dropped = doc.get("_meta", {}).get("dropped_unsupported_findings") or []
+    if dropped:
+        print(f"[grounding] dropped {len(dropped)} unsupported finding(s): {dropped}", file=sys.stderr)
+    return doc
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description="Generate a KPMG-style pentest report")
+    src = ap.add_mutually_exclusive_group(required=True)
+    src.add_argument("--flow-id", type=int, help="PentAGI flow id via live DB (ingest + synthesize)")
+    src.add_argument("--from-export", help="directory of read-only JSON exports (ingest + synthesize)")
+    src.add_argument("--bundle-in", help="a pre-built normalized bundle JSON (skip DB)")
+    src.add_argument("--input", help="findings JSON (render only)")
+    ap.add_argument("--control-only", action="store_true",
+                    help="no LLM: render only the HITL control-evidence section from the bundle")
+    ap.add_argument("--output", default="output/report.docx")
+    ap.add_argument("--lang", choices=["ko", "en"], default="ko",
+                    help="report language (default: ko; en for the English variant)")
+    ap.add_argument("--bundle-out", help="also save the normalized evidence bundle")
+    ap.add_argument("--findings-out", help="also save the synthesized findings JSON")
+    ap.add_argument("--no-validate", action="store_true")
+    args = ap.parse_args(argv)
+
+    data = _load_findings(args)
+    if not args.no_validate:
+        _validate(data)
+
+    from render import render_report
+    out = render_report({k: v for k, v in data.items() if not k.startswith("_")}, args.output,
+                        lang=args.lang)
+    print(f"Report written: {out}")
+
+
+if __name__ == "__main__":
+    main()

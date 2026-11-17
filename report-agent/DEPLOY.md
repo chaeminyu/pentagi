@@ -1,0 +1,77 @@
+# 배포 (옵션 A — 같은 EC2, 독립 컨테이너)
+
+PentAGI 코어·컨테이너·데이터는 **건드리지 않는다.** report-agent 이미지를 하나 빌드해
+같은 docker 네트워크에서 pgvector를 **읽기 전용**으로 읽고 docx를 볼륨에 떨군다. 수동 CLI 실행.
+
+## EC2에서 확인되는 사실 (docker-compose.yml 기준)
+
+| 항목 | 값 |
+|---|---|
+| 네트워크 | `pentagi-network` (bridge) |
+| DB 호스트/포트 | `pgvector:5432` (서비스·hostname 모두 `pgvector`) |
+| DB 유저 | `${PENTAGI_POSTGRES_USER:-postgres}` |
+| DB 이름 | `${PENTAGI_POSTGRES_DB:-pentagidb}` (EC2 `.env` 확인) |
+| **DB 비밀번호** | `.env` 값이 아니라 **서버 실제 값**: `docker exec pgvector env \| grep POSTGRES_PASSWORD` |
+
+> ⚠️ 비밀번호 함정: `.env`의 `PENTAGI_POSTGRES_PASSWORD`와 컨테이너 생성 시 실제 값이 이 EC2에선
+> 다를 수 있다. TCP 접속(컨테이너→컨테이너)은 **서버 실제 값**을 써야 한다. (DEVLOG 트러블슈팅 참조)
+
+## 1) 빌드 (EC2에서, report-agent 폴더를 EC2로 복사한 뒤)
+
+```bash
+cd report-agent
+docker build -t report-agent .
+```
+
+## 2) 실행 (flow-id로 생성)
+
+```bash
+PGPW=$(docker exec pgvector env | sed -n 's/^POSTGRES_PASSWORD=//p')
+docker run --rm --network pentagi-network \
+  -e PGHOST=pgvector -e PGPORT=5432 \
+  -e PGUSER=postgres -e PGPASSWORD="$PGPW" -e PGDATABASE=pentagidb \
+  -e OPEN_AI_KEY="$OPEN_AI_KEY" \
+  -v "$PWD/out:/out" \
+  -v "$PWD/templates:/app/templates:ro" \
+  report-agent --flow-id 3 --output /out/kgc.docx --lang ko
+```
+
+- 결과: `./out/kgc.docx` (국문 기본). 영문본은 `--lang en`.
+- LLM 키 없이 통제증빙만: `--control-only` (DB만 읽음, 합성 없음).
+- 템플릿(`templates/kpmg_template.docx`)은 proprietary라 이미지에 안 넣고 **ro 볼륨**으로 마운트.
+  없으면 코드 기반 국문 표지로 폴백.
+
+## 3) (선택) compose 서비스로 등록
+
+PentAGI `docker-compose.yml`을 바꾸지 않고, **별도 override 파일**로 서비스만 추가하는 방식 권장:
+
+```yaml
+# docker-compose.report.yml  (別 파일, -f 로 함께 올림)
+services:
+  report-agent:
+    build: ./report-agent
+    image: report-agent
+    network_mode: "service:pgvector"   # 또는 networks: [pentagi-network]
+    profiles: ["report"]               # 기본 up에는 안 뜸(수동 실행 전용)
+    environment:
+      PGHOST: pgvector
+      PGDATABASE: pentagidb
+    volumes:
+      - ./report-agent/out:/out
+      - ./report-agent/templates:/app/templates:ro
+    entrypoint: ["python", "cli.py"]
+```
+```bash
+docker compose -f docker-compose.yml -f docker-compose.report.yml run --rm \
+  report-agent --flow-id 3 --output /out/kgc.docx --lang ko
+```
+`profiles: ["report"]`라 평소 `docker compose up`에는 뜨지 않음 → 기존 구조 영향 0.
+
+## 체크리스트
+
+- [ ] report-agent 폴더 EC2로 복사(또는 fork pull)
+- [ ] `docker build -t report-agent .`
+- [ ] `docker exec pgvector env`로 실제 DB 비번 확인
+- [ ] `--control-only`로 DB 접속·읽기 1차 확인(키 불필요)
+- [ ] `OPEN_AI_KEY`로 full 파이프라인 1회 → `out/kgc.docx`
+- [ ] `templates/kpmg_template.docx` 볼륨 마운트(원본 표지 필요 시)

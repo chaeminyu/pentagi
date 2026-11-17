@@ -1,0 +1,15 @@
+# Public fork — never commit real client data or proprietary KPMG templates
+templates/*.docx
+templates/*.dotx
+output/
+*.env
+.env
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Real client findings / evidence (only synthetic fixtures are committed)
+data/
+evidence/
+*_real.json
