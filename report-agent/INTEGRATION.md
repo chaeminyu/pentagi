@@ -53,6 +53,16 @@
 - **파일 접근**: `SCREENSHOTS_DIR` env로 PNG 트리를 가리킨다(컨테이너=flowfiles 볼륨 읽기전용 마운트, 로컬=pull 복사본). `path`가 상대 파일명이면 `SCREENSHOTS_DIR` 기준으로 해석.
 - **폴백**: 이미지가 없거나 type이 screenshot/figure가 아니면 기존 텍스트 excerpt로.
 
-### 현재 상태 / 선행 과제 (매니저 확인)
-- 과거 flow들은 `screenshots` 테이블·PNG 모두 **0건** = 증거 스크린샷 미캡처. report-agent 임베딩 틀은 완료(합성 이미지로 검증)이나, **넣을 실 이미지가 아직 없음**.
-- `docker exec pentagi env | grep -i scraper` 결과 `SCRAPER_PRIVATE_URL=https://someuser:somepass@scraper/` — **.env.example 예시값 그대로**. 실제 scraper 자격증명과 일치하는지, 그리고 `browser` 툴이 실제로 스크린샷을 남기는지(신규 flow 1회) 매니저 확인 필요. 캡처가 살아나면 이미지가 자동으로 5장에 연결됨.
+### 현재 상태 / 선행 과제 (매니저 — EC2 .env)
+과거 flow들의 `screenshots` 테이블·PNG가 **0건**인 **근본 원인을 확정**했다: backend가 scraper에 보내는 비밀번호 불일치.
+
+- `SCRAPER_PRIVATE_URL=https://someuser:somepass@scraper/` (backend가 보내는 비번 `somepass`)
+- scraper 컨테이너 실제 비번: `PASSWORD=somepass_CHANGE_ME` (`docker exec scraper env`)
+- 검증: `curl -u someuser:somepass …/screenshot` → `unauthorized`(401); `curl -u someuser:somepass_CHANGE_ME …` → 정상 PNG(~90KB).
+- → scraper가 401을 반환하고 `browser.getScreenshot`이 실패를 삼켜("continuing without it") 스크린샷이 전부 누락됨. scraper·캡처 로직 자체는 정상.
+
+**수정(매니저):** EC2 `.env`에서
+```
+SCRAPER_PRIVATE_URL=https://someuser:somepass_CHANGE_ME@scraper/
+```
+→ `docker compose up -d pentagi` (backend 재시작). 이후 `browser` 쓰는 flow 1회면 `screenshots`에 PNG가 남고, report-agent가 `SCREENSHOTS_DIR` + evidence `{type:screenshot, path}`로 5장에 자동 임베드.
