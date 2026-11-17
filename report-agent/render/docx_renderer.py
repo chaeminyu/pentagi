@@ -8,11 +8,13 @@ Structure follows the J&J MyACUVUE report:
 라벨은 strings.py 라벨 레이어에서 온다. 기본 언어 ko, 영문본은 lang='en'.
 """
 
+import os
 from collections import Counter
 from pathlib import Path
 
 from docx import Document
-from docx.shared import Pt
+from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.shared import Cm, Pt
 
 from .strings import L, risk_disp, checklist
 from .style import (FIGURE_CAPTION_STYLE, TABLE_CAPTION_STYLE, caption,
@@ -152,6 +154,24 @@ def _attack_surface(doc, data, lang="ko"):
     _tcap(doc, lang, "cap.assets")
 
 
+def _resolve_image(ev):
+    """Local path of an evidence screenshot, or None. Only image-bearing evidence
+    (type screenshot/figure) with an existing file. The PentAGI browser tool writes
+    PNGs under .../data/screenshots/<flow>/; point SCREENSHOTS_DIR at that tree
+    (volume mount on EC2, or a pulled copy) so a bare filename in `path` resolves."""
+    if ev.get("type") not in ("screenshot", "figure"):
+        return None
+    ref = ev.get("path") or ev.get("image") or ev.get("image_path")
+    if not ref:
+        return None
+    base = os.getenv("SCREENSHOTS_DIR")
+    cands = [ref] if os.path.isabs(ref) else ([os.path.join(base, ref), ref] if base else [ref])
+    for cand in cands:
+        if cand and os.path.isfile(cand):
+            return cand
+    return None
+
+
 def _finding_details(doc, findings, lang="ko"):
     doc.add_heading(L(lang, "fd.title"), level=1)
     if not findings:
@@ -180,6 +200,13 @@ def _finding_details(doc, findings, lang="ko"):
         for ev in f.get("evidence", []):
             cap = ev.get("caption") or ev.get("type")
             ref = f" ({L(lang, 'fd.ref')}: {ev['db_ref_id']})" if ev.get("db_ref_id") is not None else ""
+            img = _resolve_image(ev)
+            if img:
+                pic = doc.add_paragraph()
+                pic.alignment = WD_ALIGN_PARAGRAPH.CENTER
+                pic.add_run().add_picture(img, width=Cm(15))
+                _fcap(doc, lang, f"{cap}{ref}")
+                continue
             ep = doc.add_paragraph()
             ep.add_run(f"{L(lang, 'fd.evidence')}{cap}{ref}").italic = True
             if ev.get("excerpt"):

@@ -282,3 +282,13 @@ flow3 full 파이프라인을 실 LLM로 돌린 산출물(findings 3·통제증�
 **검증:** findings JSON에서 ko/en 재렌더. w:fldbegin 잔존 False, w:fldChar 90, SEQ TABLE 12, 캡션 12단락 모두 styleId KPMG20(제목2 본문), 말투 습니다체 확인. 임포트 회귀 없음.
 
 **남은 것:** 사용자가 Word에서 **Ctrl+A → F9(전체 필드 업데이트)**로 TOC·SEQ 번호 채움. 섹션 헤딩은 Heading 1~3(아웃라인 레벨로 Contents 수집) 유지 — 필요 시 house 헤딩 스타일로 후속 전환 가능. 그림은 스크린샷 툴 도입 후 활성화.
+
+---
+
+## 2026-11-17 — 5장 증거 이미지 임베딩 틀 + 스크린샷 소스 진단
+
+**무엇을:** `render._finding_details`에 증거 이미지 임베딩 추가 — evidence `type:"screenshot"`(또는 figure) + `path`면 이미지 삽입(가운데, 폭 15cm) + `[그림 N]` 캡션(제목3 본문·SEQ FIG) → 그림 목차 수집. `_resolve_image`가 `SCREENSHOTS_DIR` env로 파일명 해석. 이미지 아니면 텍스트 excerpt 폴백. 스키마의 기존 `path`/`screenshot` 필드 재사용(스키마 변경 0).
+
+**검증:** 합성 PNG로 재렌더 — screenshot 타입은 이미지+그림 캡션, file 타입은 텍스트 폴백, 스키마 검증 통과.
+
+**소스 진단(터널/EC2):** scraper 컨테이너는 Up이나 `screenshots` 테이블·`/opt/pentagi/data/screenshots` PNG 모두 **0건**. `SCRAPER_PRIVATE_URL`이 .env.example 예시값(`someuser:somepass`) 그대로 → 캡처 미작동 의심. 캡처 자체는 PentAGI(매니저) 영역 → INTEGRATION.md에 선행 과제로 기록. report-agent는 이미지가 생기면 바로 연결되도록 준비 완료.

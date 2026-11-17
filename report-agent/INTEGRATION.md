@@ -43,3 +43,16 @@
 - [ ] 매니저님 Attacker/Scorer 에이전트의 tool 이름·agent 타입 확인 → `CONTROL_TOOLS`/`NARRATIVE_AGENTS` 갱신
 - [ ] 배포 형태(A/B/C) 확정
 - [ ] 최종 merge 체크리스트 작성
+
+## 증거 스크린샷 연결 (5장 findings 이미지)
+
+보고서 5장의 취약점 증거 이미지는 **PentAGI가 flow 실행 중 캡처한 스크린샷**을 재사용한다(사후 재방문 캡처 금지 — 실 고객 대상 scope 재진입).
+
+- **캡처(PentAGI 영역)**: `browser` 툴이 scraper(`vxcontrol/scraper`)로 캡처 → PNG를 `/opt/pentagi/data/screenshots/<flow>/` 에 저장 + `screenshots` DB 테이블 등록.
+- **연결(report-agent)**: evidence 항목 `{"type":"screenshot","path":"<파일명 또는 경로>","caption":"...","db_ref_id":<id>}` → `render._finding_details`가 이미지 삽입 + `[그림 N]` 캡션(제목3 본문, SEQ FIG) → 그림 목차 수집.
+- **파일 접근**: `SCREENSHOTS_DIR` env로 PNG 트리를 가리킨다(컨테이너=flowfiles 볼륨 읽기전용 마운트, 로컬=pull 복사본). `path`가 상대 파일명이면 `SCREENSHOTS_DIR` 기준으로 해석.
+- **폴백**: 이미지가 없거나 type이 screenshot/figure가 아니면 기존 텍스트 excerpt로.
+
+### 현재 상태 / 선행 과제 (매니저 확인)
+- 과거 flow들은 `screenshots` 테이블·PNG 모두 **0건** = 증거 스크린샷 미캡처. report-agent 임베딩 틀은 완료(합성 이미지로 검증)이나, **넣을 실 이미지가 아직 없음**.
+- `docker exec pentagi env | grep -i scraper` 결과 `SCRAPER_PRIVATE_URL=https://someuser:somepass@scraper/` — **.env.example 예시값 그대로**. 실제 scraper 자격증명과 일치하는지, 그리고 `browser` 툴이 실제로 스크린샷을 남기는지(신규 flow 1회) 매니저 확인 필요. 캡처가 살아나면 이미지가 자동으로 5장에 연결됨.
