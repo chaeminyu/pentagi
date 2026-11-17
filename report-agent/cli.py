@@ -71,7 +71,7 @@ def _load_findings(args):
 
     from llm import default_client
     from synthesize import synthesize
-    doc = synthesize(bundle, default_client())
+    doc = synthesize(bundle, default_client(), lang=args.lang)
     # assets and control-evidence are more reliable deterministically than from the LLM
     from assemble import extract_assets
     doc["assets"] = extract_assets(bundle)

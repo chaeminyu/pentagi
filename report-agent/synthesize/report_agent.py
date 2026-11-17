@@ -44,9 +44,15 @@ RULES:
 - Build attack_paths[] as MITRE ATT&CK kill-chains referencing finding codes. Do NOT
   build assets[] or control_evidence — those are added deterministically downstream.
 - finding.code uses the engagement project_code prefix + a sequential number.
-- Write status/description/business_impact/solution in the engagement language.
-- Keep technical identifiers (CVE, IPs, ports, hostnames, tool names) verbatim.
+- Write EVERY human-readable text field in the target language stated at the top of
+  the user message: title, status, description, business_impact, solution, and each
+  attack path's name, movement_scenario and recommendations. This is mandatory even
+  when the evidence is in another language.
+- Keep technical identifiers verbatim (CVE, IPs, ports, hostnames, tool names, codes,
+  MITRE tactic/technique IDs, URLs, parameter names, HTTP headers).
 """
+
+_LANG_NAME = {"ko": "Korean (한국어)", "en": "English"}
 
 
 def valid_evidence_ids(bundle: dict) -> set:
@@ -90,18 +96,25 @@ def _validate(doc: dict):
     jsonschema.validate(doc, schema)
 
 
-def _build_user_prompt(bundle, schema_hint):
+def _build_user_prompt(bundle, schema_hint, lang="ko"):
     from config import compact_config
     compact = compact_for_synthesis(bundle, **compact_config())
+    lang_name = _LANG_NAME.get(lang, _LANG_NAME["ko"])
+    directive = (
+        f"TARGET LANGUAGE: {lang_name}. Write every human-readable field (title, status, "
+        f"description, business_impact, solution, attack-path name/movement_scenario/"
+        f"recommendations) in {lang_name}. Keep technical identifiers verbatim.\n\n"
+    )
     return (
+        directive +
         "SCHEMA (produce JSON matching this):\n" + schema_hint +
         "\n\nEVIDENCE BUNDLE:\n" + json.dumps(compact, ensure_ascii=False, default=str)
     )
 
 
-def synthesize(bundle: dict, client, *, max_retries: int = 2, validate: bool = True) -> dict:
+def synthesize(bundle: dict, client, *, lang: str = "ko", max_retries: int = 2, validate: bool = True) -> dict:
     schema_hint = _SCHEMA_PATH.read_text(encoding="utf-8")
-    user = _build_user_prompt(bundle, schema_hint)
+    user = _build_user_prompt(bundle, schema_hint, lang)
     last_err = None
     for attempt in range(max_retries + 1):
         reply = client.complete(SYSTEM_PROMPT, user)
