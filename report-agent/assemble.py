@@ -86,7 +86,8 @@ def derive_engagement(bundle: dict) -> dict:
 
 
 def _collect_images(evidence_dirs) -> list:
-    """Image files under one or more dirs (recursive). Each: {path, name}."""
+    """Image files under one or more dirs (recursive). Each: {path, name}. Dedups by
+    basename, since PentAGI mirrors the same evidence file to more than one path."""
     if isinstance(evidence_dirs, str):
         evidence_dirs = [evidence_dirs]
     out, seen = [], set()
@@ -95,27 +96,38 @@ def _collect_images(evidence_dirs) -> list:
             continue
         for root, _dirs, files in os.walk(d):
             for fn in files:
-                if fn.lower().endswith(_IMG_EXT):
-                    path = os.path.join(root, fn)
-                    if path not in seen:
-                        seen.add(path)
-                        out.append({"path": path, "name": fn})
+                if fn.lower().endswith(_IMG_EXT) and fn not in seen:
+                    seen.add(fn)
+                    out.append({"path": os.path.join(root, fn), "name": fn})
     return sorted(out, key=lambda x: x["name"])
 
 
 def evidence_dirs_for_flow(base: str, flow_id) -> list:
-    """Flow-scoped evidence dirs under the mounted pentagi-data volume. Falls back
-    to `base` itself (local dev, where it already points at one flow's files)."""
+    """Flow-scoped evidence dirs under the mounted data tree. Targets the evidence
+    subtrees specifically (both the PentAGI mirror flow-<id>/evidence and the
+    sandbox /work -> flow-<id>-data/container/.../evidence), so unrelated images
+    (e.g. a flow's extracted app resources) are not swept in. Falls back to `base`
+    itself for local dev where it already points at one flow's files."""
     if not base:
         return []
-    scoped = []
-    for sub in (os.path.join("screenshots", str(flow_id)),
-                os.path.join(f"flow-{flow_id}-data", "container"),
-                f"flow-{flow_id}-data"):
-        p = os.path.join(base, sub)
-        if os.path.isdir(p):
-            scoped.append(p)
-    return scoped or [base]
+    subs = (
+        os.path.join("screenshots", str(flow_id)),
+        os.path.join(f"flow-{flow_id}", "evidence"),
+        os.path.join(f"flow-{flow_id}-data", "container", "work", "evidence"),
+        os.path.join(f"flow-{flow_id}-data", "container", "evidence"),
+    )
+    scoped = [os.path.join(base, s) for s in subs if os.path.isdir(os.path.join(base, s))]
+    if scoped:
+        return scoped
+    # base is a data-volume root (holds flow-*/screenshots trees) but this flow has
+    # no evidence -> return nothing rather than sweeping sibling flows. Only when base
+    # is a plain folder (local dev, already one flow's files) do we scan it directly.
+    try:
+        entries = os.listdir(base)
+    except OSError:
+        return []
+    is_volume_root = any(d == "screenshots" or d.startswith("flow-") for d in entries)
+    return [] if is_volume_root else [base]
 
 
 def _iter_subtasks(bundle: dict):
