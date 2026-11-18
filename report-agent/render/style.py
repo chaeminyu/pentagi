@@ -178,12 +178,13 @@ def _style_name(doc, *candidates):
     return "Normal"
 
 
-def caption(doc, seq_id, prefix, text, style_name, number=1):
-    """A centered '[prefix N] text' caption carrying a SEQ <seq_id> field, so a
-    `TOC \\c "<seq_id>"` collects it into the table/figure contents. `number` is
-    written as the field's cached result so the caption reads correctly before any
-    field update; Ctrl+A, F9 recomputes it identically."""
-    p = doc.add_paragraph()
+def caption_into(p, doc, seq_id, prefix, text, style_name, number=1):
+    """Build a centered '[prefix N] text' caption with a SEQ <seq_id> field into the
+    existing paragraph p (clearing it first), so a `TOC \\c "<seq_id>"` collects it.
+    `number` is the field's cached result (correct before any field update; Ctrl+A,
+    F9 recomputes it). Used both for fresh captions and to normalize a template's
+    literal '[표 N] ...' caption into the same styled, collectible form."""
+    p.text = ""  # drop existing runs, keep the paragraph
     p.style = doc.styles[_style_name(doc, style_name, "Caption")]
     p.alignment = WD_ALIGN_PARAGRAPH.CENTER
     p.paragraph_format.space_before = Pt(4)
@@ -199,6 +200,10 @@ def caption(doc, seq_id, prefix, text, style_name, number=1):
     p.add_run()._r.append(_fldchar("end"))
     p.add_run(f"] {text}")
     return p
+
+
+def caption(doc, seq_id, prefix, text, style_name, number=1):
+    return caption_into(doc.add_paragraph(), doc, seq_id, prefix, text, style_name, number)
 
 
 def toc_page(doc, title, instruction):

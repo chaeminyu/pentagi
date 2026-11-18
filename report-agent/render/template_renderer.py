@@ -185,6 +185,27 @@ def _extract_methodology(body):
     return block
 
 
+_CAP_RE = re.compile(r"^\s*\[\s*(?:표|TABLE)\s*\d+\s*\]\s*(.+)$")
+
+
+def _convert_template_captions(block, doc, lang):
+    """Turn the template's literal '[표 N] name' caption lines into the same SEQ-field
+    captions the agent emits, so they share the style and the table contents collects
+    them. Numbering continues the agent's SEQ sequence (document order)."""
+    from docx.text.paragraph import Paragraph
+
+    from .style import TABLE_CAPTION_STYLE, caption_into
+    for el in block:
+        if not el.tag.endswith("}p"):
+            continue
+        p = Paragraph(el, doc)
+        m = _CAP_RE.match(p.text.strip())
+        if m:
+            R._CAP_SEQ["TABLE"] += 1
+            caption_into(p, doc, "TABLE", L(lang, "cap.table_prefix"), m.group(1).strip(),
+                         TABLE_CAPTION_STYLE, R._CAP_SEQ["TABLE"])
+
+
 def _page_break_before(p_el):
     """Force a page break before this paragraph element (the carried section 2 heading
     uses the template's own heading style, which may lack page-break-before)."""
@@ -251,6 +272,7 @@ def render_from_template(data, output_path, lang="ko"):
         for el in methodology_block:
             sect_pr.addprevious(el)
         _page_break_before(methodology_block[0])  # section 2 starts on a new page
+        _convert_template_captions(methodology_block, doc, lang)
     else:
         R._methodology(doc, data.get("methodology"), lang)
     R._executive_summary(doc, data, lang)
