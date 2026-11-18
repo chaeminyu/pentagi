@@ -71,6 +71,68 @@ def _strip_after_cover(body):
             body.remove(child)
 
 
+def _el_text(el):
+    return "".join(t.text or "" for t in el.iter(qn("w:t")))
+
+
+def _el_style(el):
+    pPr = el.find(qn("w:pPr"))
+    if pPr is None:
+        return ""
+    st = pPr.find(qn("w:pStyle"))
+    return (st.get(qn("w:val")) or "") if st is not None else ""
+
+
+def _is_toc_entry(el, txt):
+    """A table-of-contents line, not a real heading: a TOC-styled paragraph, a
+    trailing '...  <page#>', or a paragraph carrying a field (PAGEREF/hyperlink)."""
+    if "toc" in _el_style(el).lower():
+        return True
+    if re.search(r"\t\s*\d+\s*$", txt) or re.search(r"\.{2,}\s*\d+\s*$", txt):
+        return True
+    return el.find(".//" + qn("w:fldChar")) is not None
+
+
+def _extract_methodology(body):
+    """Detach the template's static '2. Approach & Methodology' block (the real
+    heading through the element before section 3 / the section properties) so it can
+    be re-inserted verbatim. Skips the template's TOC entries for section 2. Returns
+    [] when absent, so the agent falls back to generating section 2 itself."""
+    children = list(body.iterchildren())
+    start = start_style = None
+    for i, el in enumerate(children):
+        if not el.tag.endswith("}p"):
+            continue
+        t = _el_text(el).strip()
+        if _is_toc_entry(el, t):
+            continue
+        # the section number is often a Word auto-number (absent from the text), so
+        # match the real heading by keyword on a short, non-TOC paragraph
+        if len(t) < 70 and re.search(r"Approach|Methodology|방법론", t, re.I):
+            start, start_style = i, _el_style(el)
+            break
+    if start is None:
+        return []
+    # the template reuses the section-heading style for sub-items (Web/Mobile), so the
+    # section ends at section 3's heading, found by keyword, not by style
+    end = len(children)
+    for j in range(start + 1, len(children)):
+        el = children[j]
+        if el.tag.endswith("}sectPr"):
+            end = j
+            break
+        if el.tag.endswith("}p"):
+            t = _el_text(el).strip()
+            if not _is_toc_entry(el, t) and len(t) < 70 \
+                    and re.search(r"Executive\s*Summary|요\s*약", t, re.I):
+                end = j
+                break
+    block = children[start:end]
+    for el in block:
+        body.remove(el)
+    return block
+
+
 _HDR_MARKER = re.compile(r"Johnson|Testing Report|모의해킹|KPS|JnJ")
 
 
@@ -106,9 +168,11 @@ def _update_header(doc, eng, lang):
 def render_from_template(data, output_path, lang="ko"):
     eng = data["engagement"]
     doc = Document(str(TEMPLATE))
-    _fill_cover(doc.element.body, eng.get("client", ""), eng.get("project_title", ""),
+    body = doc.element.body
+    _fill_cover(body, eng.get("client", ""), eng.get("project_title", ""),
                 date.today().strftime("%B %Y"))
-    _strip_after_cover(doc.element.body)
+    methodology_block = _extract_methodology(body)  # keep the template's section 2 verbatim
+    _strip_after_cover(body)
     ensure_styles(doc)
     _update_header(doc, eng, lang)
 
@@ -117,7 +181,12 @@ def render_from_template(data, output_path, lang="ko"):
     toc_page(doc, L(lang, "toc.figures"), 'TOC \\h \\z \\c "FIG"')
     R._reset_captions()
     R._overview(doc, eng, lang)
-    R._methodology(doc, data.get("methodology"), lang)
+    if methodology_block:
+        sect_pr = body.find(qn("w:sectPr"))
+        for el in methodology_block:
+            sect_pr.addprevious(el)
+    else:
+        R._methodology(doc, data.get("methodology"), lang)
     R._executive_summary(doc, data, lang)
     R._master_table(doc, data["findings"], lang)
     R._attack_surface(doc, data, lang)
