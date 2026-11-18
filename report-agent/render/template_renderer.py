@@ -12,7 +12,49 @@ from datetime import date
 from pathlib import Path
 
 from docx import Document
+from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
+
+_REDACT = re.compile(r"\[\s*redacted\s*([^\]]*?)\s*\]", re.I)
+
+
+def _redaction_value(keyword, eng):
+    k = keyword.lower()
+    if any(w in k for w in ("company", "client", "organization", "org", "name", "회사", "기업", "고객", "업체")):
+        return eng.get("client") or ""
+    if "date" in k or "날짜" in k or "일자" in k:
+        return date.today().strftime("%Y-%m-%d")
+    if any(w in k for w in ("timeline", "period", "schedule", "duration", "일정", "기간")):
+        tl = eng.get("timeline") or []
+        if isinstance(tl, list) and tl and isinstance(tl[0], dict):
+            span = f"{tl[0].get('period', '')} ~ {tl[-1].get('period', '')}".strip(" ~")
+            return span or (eng.get("client") or "")
+        return eng.get("client") or ""
+    return eng.get("client") or ""
+
+
+def _fill_redactions(doc, eng):
+    """Replace the template's [redacted ...] / [ redacted ...] placeholders with the
+    engagement values (company->client, date->today, timeline->schedule span)."""
+    def fix(p):
+        txt = "".join(r.text or "" for r in p.runs)
+        if not _REDACT.search(txt):
+            return
+        new = _REDACT.sub(lambda m: _redaction_value(m.group(1), eng), txt)
+        if p.runs:
+            p.runs[0].text = new
+            for r in p.runs[1:]:
+                r.text = ""
+        else:
+            p.add_run(new)
+
+    for p in doc.paragraphs:
+        fix(p)
+    for t in doc.tables:
+        for row in t.rows:
+            for cell in row.cells:
+                for p in cell.paragraphs:
+                    fix(p)
 
 from . import docx_renderer as R
 from .strings import L
@@ -133,6 +175,19 @@ def _extract_methodology(body):
     return block
 
 
+def _page_break_before(p_el):
+    """Force a page break before this paragraph element (the carried section 2 heading
+    uses the template's own heading style, which may lack page-break-before)."""
+    if not p_el.tag.endswith("}p"):
+        return
+    pPr = p_el.find(qn("w:pPr"))
+    if pPr is None:
+        pPr = OxmlElement("w:pPr")
+        p_el.insert(0, pPr)
+    if pPr.find(qn("w:pageBreakBefore")) is None:
+        pPr.append(OxmlElement("w:pageBreakBefore"))
+
+
 _HDR_MARKER = re.compile(r"Johnson|Testing Report|모의해킹|KPS|JnJ")
 
 
@@ -185,6 +240,7 @@ def render_from_template(data, output_path, lang="ko"):
         sect_pr = body.find(qn("w:sectPr"))
         for el in methodology_block:
             sect_pr.addprevious(el)
+        _page_break_before(methodology_block[0])  # section 2 starts on a new page
     else:
         R._methodology(doc, data.get("methodology"), lang)
     R._executive_summary(doc, data, lang)
@@ -195,6 +251,7 @@ def render_from_template(data, output_path, lang="ko"):
     R._control_evidence(doc, data, lang)
     R._evidence_appendix(doc, data, lang)
 
+    _fill_redactions(doc, eng)
     out = Path(output_path)
     out.parent.mkdir(parents=True, exist_ok=True)
     doc.save(str(out))
