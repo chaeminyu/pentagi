@@ -35,26 +35,22 @@ def _redaction_value(keyword, eng):
 
 def _fill_redactions(doc, eng):
     """Replace the template's [redacted ...] / [ redacted ...] placeholders with the
-    engagement values (company->client, date->today, timeline->schedule span)."""
-    def fix(p):
-        txt = "".join(r.text or "" for r in p.runs)
+    engagement values (company->client, date->today, timeline->schedule span). Walks
+    every paragraph in the document XML, so cover text boxes and table cells are
+    covered too (doc.paragraphs alone misses text boxes)."""
+    p_tag, t_tag = qn("w:p"), qn("w:t")
+    for p in doc.element.body.iter(p_tag):
+        if p.find(".//" + p_tag) is not None:
+            continue  # a container (e.g. text-box anchor); its inner paragraphs are visited too
+        ts = p.findall(".//" + t_tag)
+        if not ts:
+            continue
+        txt = "".join(t.text or "" for t in ts)
         if not _REDACT.search(txt):
-            return
-        new = _REDACT.sub(lambda m: _redaction_value(m.group(1), eng), txt)
-        if p.runs:
-            p.runs[0].text = new
-            for r in p.runs[1:]:
-                r.text = ""
-        else:
-            p.add_run(new)
-
-    for p in doc.paragraphs:
-        fix(p)
-    for t in doc.tables:
-        for row in t.rows:
-            for cell in row.cells:
-                for p in cell.paragraphs:
-                    fix(p)
+            continue
+        ts[0].text = _REDACT.sub(lambda m: _redaction_value(m.group(1), eng), txt)
+        for t in ts[1:]:
+            t.text = ""
 
 from . import docx_renderer as R
 from .strings import L
