@@ -274,8 +274,8 @@ def _evidence_appendix(doc, data, lang="ko"):
 
 
 def render_report(data: dict, output_path: str, lang: str = "ko") -> str:
-    from .template_renderer import TEMPLATE, render_from_template
-    if TEMPLATE.exists():
+    from .template_renderer import render_from_template, template_exists
+    if template_exists(lang):
         return render_from_template(data, output_path, lang=lang)
 
     doc = Document()

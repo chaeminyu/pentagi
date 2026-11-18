@@ -60,7 +60,21 @@ from . import docx_renderer as R
 from .strings import L
 from .style import ensure_styles, toc_page
 
-TEMPLATE = Path(__file__).resolve().parent.parent / "templates" / "kpmg_template.docx"
+_TEMPLATE_DIR = Path(__file__).resolve().parent.parent / "templates"
+TEMPLATE = _TEMPLATE_DIR / "kpmg_template.docx"  # English / fallback
+
+
+def _template_path(lang="ko"):
+    """Per-language template: kpmg_template_<lang>.docx, else the base (English)."""
+    for name in (f"kpmg_template_{lang}.docx", "kpmg_template.docx"):
+        p = _TEMPLATE_DIR / name
+        if p.exists():
+            return p
+    return _TEMPLATE_DIR / "kpmg_template.docx"
+
+
+def template_exists(lang="ko"):
+    return _template_path(lang).exists()
 
 
 def _fill_cover(body, client, project, date_str):
@@ -222,7 +236,7 @@ def _update_header(doc, eng, lang):
 
 def render_from_template(data, output_path, lang="ko"):
     eng = data["engagement"]
-    doc = Document(str(TEMPLATE))
+    doc = Document(str(_template_path(lang)))
     body = doc.element.body
     _fill_cover(body, eng.get("client", ""), eng.get("project_title", ""),
                 date.today().strftime("%B %Y"))

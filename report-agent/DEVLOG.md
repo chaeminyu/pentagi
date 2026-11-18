@@ -322,3 +322,17 @@ flow3 full 파이프라인을 실 LLM로 돌린 산출물(findings 3·통제증�
 - [ ] 결과 docx만 out/에서 회수. EC2 기존 구조 불변(볼륨은 ro).
 
 **선행 전제(완료):** scraper 비번 동기화(`.env`의 LOCAL_SCRAPER_PASSWORD=somepass) → scraper 캡처 정상화. 단, flow 모델은 tool-use 강한 모델(claude-sonnet-5) 권장(gpt-5.4-mini는 browser 미사용/환각).
+
+---
+
+## 2026-11-18 — 2개 언어 템플릿(ko/en) + 섹션2 패스스루 다듬기 + S3 flag
+
+**무엇을:**
+- **언어별 템플릿**: `render/template_renderer._template_path(lang)` — `kpmg_template_<lang>.docx` 우선, 없으면 `kpmg_template.docx`(영문/폴백). en=영문 템플릿 그대로, ko=`kpmg_template_ko.docx`. 서로 번역 불필요.
+- `kpmg_template_ko.docx` 생성(영문 복사 후 섹션2 헤딩·소개문·캡션을 한국어+리터럴 번호로, 자동번호 제거). 표 셀(체크리스트 항목)은 영문 유지 → 사용자 검토 대상.
+- 섹션2(Approach & Methodology) **페이지 나누기** 강제 + 템플릿 **[redacted …] 치환**(company→client, date→today, timeline→일정).
+- 템플릿은 proprietary라 gitignore(소스 tar·공개 저장소에 안 들어감), EC2엔 pscp.
+
+**플래그(나중):**
+- **보고서 저장을 S3로** — 현재 EC2 로컬(`/out` 마운트)에 저장. 대시보드(별도 EC2) 통합 시 S3 버킷 저장 + 대시보드 다운로드가 더 효율적. 통합 단계에서 전환.
+- engagement 메타(client/일정/날짜)는 대시보드에서 제어·주입 예정(그래서 override 코드 불필요).
