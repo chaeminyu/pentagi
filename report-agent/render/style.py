@@ -65,6 +65,10 @@ def _cell_text(cell, text, *, bold=False, color=None, size=9, align=None):
     cell.text = ""
     _pad(cell)
     p = cell.paragraphs[0]
+    # tables keep tight single-spaced cells; the Normal space_after must not apply here
+    p.paragraph_format.space_before = Pt(0)
+    p.paragraph_format.space_after = Pt(0)
+    p.paragraph_format.line_spacing = 1.0
     if align is not None:
         p.alignment = align
     _run(p, text, bold=bold, color=color, size=size)
@@ -76,9 +80,9 @@ def ensure_styles(doc):
     normal.font.size = Pt(10)
     normal.element.rPr.rFonts.set(qn("w:eastAsia"), KO_FONT)
     # breathing room between consecutive paragraphs (description / business impact /
-    # evidence) and before a table that follows body text
+    # evidence) and before a table that follows body text; table cells reset this in
+    # _cell_text so the spacing never lands inside tables
     normal.paragraph_format.space_after = Pt(10)
-    normal.paragraph_format.line_spacing = 1.15
     for lvl, size in ((1, 15), (2, 13), (3, 11)):
         st = doc.styles[f"Heading {lvl}"]
         st.font.name = KO_FONT

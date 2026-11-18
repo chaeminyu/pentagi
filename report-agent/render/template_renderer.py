@@ -7,6 +7,7 @@ generated sections. The template lives at templates/kpmg_template.docx and is
 gitignored (proprietary); when absent, render_report falls back to the code cover.
 """
 
+import re
 from datetime import date
 from pathlib import Path
 
@@ -70,17 +71,36 @@ def _strip_after_cover(body):
             body.remove(child)
 
 
-def _update_header(doc, client):
-    if not client:
-        return
+_HDR_MARKER = re.compile(r"Johnson|Testing Report|모의해킹|KPS|JnJ")
+
+
+def _set_para_text(p, text):
+    """Replace a paragraph's text with `text`, keeping the first run's formatting."""
+    if p.runs:
+        p.runs[0].text = text
+        for r in p.runs[1:]:
+            r.text = ""
+    else:
+        p.add_run(text)
+
+
+def _update_header(doc, eng, lang):
+    """Rebuild the template's running-header title line from the engagement, so it
+    reads e.g. '[<client>] <region>_모의해킹 결과보고서' instead of the J&J template's."""
+    client = (eng.get("client") or "").strip()
+    region = (eng.get("region") or "").strip()
+    label = L(lang, "hdr.report")
+    if client and region:
+        head = f"[{client}] {region}_{label}"
+    elif client:
+        head = f"[{client}] {label}"
+    else:
+        head = label
     for sec in doc.sections:
         for hdr in (sec.header, sec.first_page_header, sec.even_page_header):
             for p in hdr.paragraphs:
-                for run in p.runs:
-                    if "Johnson&Johnson" in run.text:
-                        run.text = run.text.replace("Johnson&Johnson", client)
-                    if "JnJ" in run.text:
-                        run.text = run.text.replace("JnJ", client)
+                if _HDR_MARKER.search(p.text):
+                    _set_para_text(p, head)
 
 
 def render_from_template(data, output_path, lang="ko"):
@@ -90,7 +110,7 @@ def render_from_template(data, output_path, lang="ko"):
                 date.today().strftime("%B %Y"))
     _strip_after_cover(doc.element.body)
     ensure_styles(doc)
-    _update_header(doc, eng.get("client", ""))
+    _update_header(doc, eng, lang)
 
     toc_page(doc, L(lang, "toc.contents"), 'TOC \\o "1-3" \\h \\z \\u')
     toc_page(doc, L(lang, "toc.tables"), 'TOC \\h \\z \\c "TABLE"')
