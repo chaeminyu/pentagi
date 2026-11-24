@@ -43,12 +43,24 @@ def _validate(data):
     jsonschema.validate({k: v for k, v in data.items() if not k.startswith("_")}, schema)
 
 
+def _write_findings(args, doc):
+    if args.findings_out:
+        Path(args.findings_out).parent.mkdir(parents=True, exist_ok=True)
+        Path(args.findings_out).write_text(json.dumps(doc, ensure_ascii=False, indent=2),
+                                           encoding="utf-8")
+        print(f"Findings written: {args.findings_out}")
+
+
 def _load_findings(args):
     """Return the findings doc either from --input or by running ingest+synthesize for --flow-id."""
     if args.input:
         return json.loads(Path(args.input).read_text(encoding="utf-8"))
 
-    if args.from_export:
+    if args.artex_task is not None or args.artex_export:
+        from ingest import artex
+        bundle = (artex.build_bundle(args.artex_task) if args.artex_task is not None
+                  else artex.build_bundle_from_export(args.artex_export))
+    elif args.from_export:
         from ingest import build_bundle_from_export
         bundle = build_bundle_from_export(args.from_export)
     elif args.bundle_in:
@@ -69,12 +81,30 @@ def _load_findings(args):
         _attach_evidence(bundle, doc)
         return doc
 
+    is_artex = bundle.get("source") == "artex"
+    if is_artex and args.artex_direct:
+        from ingest import artex
+        doc = artex.direct_doc(bundle, args.lang)
+        _attach_evidence(bundle, doc)
+        _write_findings(args, doc)
+        return doc
+
     from llm import default_client
-    from synthesize import synthesize
-    doc = synthesize(bundle, default_client(), lang=args.lang)
-    # assets and control-evidence are more reliable deterministically than from the LLM
-    from assemble import extract_assets
-    doc["assets"] = extract_assets(bundle)
+    if is_artex:
+        # small validated LLM calls on top of the deterministic mapping (synthesize/artex_refine.py)
+        from ingest import artex
+        from synthesize.artex_refine import refine
+        doc = refine(bundle, default_client(), lang=args.lang,
+                     log=lambda m: print(m, file=sys.stderr))
+        doc, added = artex.backfill(doc, bundle, args.lang)  # final safety net; normally a no-op
+        if added:
+            print(f"[artex] uncovered ARTEX finding(s) backfilled: {added}", file=sys.stderr)
+    else:
+        from synthesize import synthesize
+        doc = synthesize(bundle, default_client(), lang=args.lang)
+        # assets and control-evidence are more reliable deterministically than from the LLM
+        from assemble import extract_assets
+        doc["assets"] = extract_assets(bundle)
     approvals = [{"id": h.get("id"), "subtask_id": h.get("subtask_id"),
                   "text": h.get("question") or h.get("intent") or ""}
                  for h in bundle.get("hitl_events", [])]
@@ -83,11 +113,7 @@ def _load_findings(args):
     if approvals or refusals:
         doc["control_evidence"] = {"approvals": approvals, "refusals": refusals}
     _attach_evidence(bundle, doc)
-    if args.findings_out:
-        Path(args.findings_out).parent.mkdir(parents=True, exist_ok=True)
-        Path(args.findings_out).write_text(json.dumps(doc, ensure_ascii=False, indent=2),
-                                           encoding="utf-8")
-        print(f"Findings written: {args.findings_out}")
+    _write_findings(args, doc)
     dropped = doc.get("_meta", {}).get("dropped_unsupported_findings") or []
     if dropped:
         print(f"[grounding] dropped {len(dropped)} unsupported finding(s): {dropped}", file=sys.stderr)
@@ -101,6 +127,10 @@ def main(argv=None):
     src.add_argument("--from-export", help="directory of read-only JSON exports (ingest + synthesize)")
     src.add_argument("--bundle-in", help="a pre-built normalized bundle JSON (skip DB)")
     src.add_argument("--input", help="findings JSON (render only)")
+    src.add_argument("--artex-task", type=int, help="ARTEX task id via live DB (ARTEX_PG* env, read-only)")
+    src.add_argument("--artex-export", help="ARTEX task raw JSON from scripts/artex_export.sh")
+    ap.add_argument("--artex-direct", action="store_true",
+                    help="ARTEX only, no LLM: map ARTEX findings 1:1 onto the report schema")
     ap.add_argument("--control-only", action="store_true",
                     help="no LLM: render only the HITL control-evidence section from the bundle")
     ap.add_argument("--output", default="output/report.docx")

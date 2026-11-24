@@ -97,7 +97,7 @@ def compact_for_synthesis(bundle, *, snippet=120, narrative=900, max_actions=300
         "result": _cap(a.get("result"), narrative),
     } for a in bundle.get("agent_trail", []) if a.get("executor") in NARRATIVE_AGENTS]
 
-    return {
+    out = {
         "flow_id": bundle.get("flow_id"),
         "flow": bundle.get("flow"),
         "tasks": tasks,
@@ -108,3 +108,13 @@ def compact_for_synthesis(bundle, *, snippet=120, narrative=900, max_actions=300
         "scope_refusals": bundle.get("scope_refusals", []),
         "screenshots": bundle.get("screenshots", []),
     }
+    if bundle.get("artex_findings"):
+        # ARTEX already confirmed these; pass them (report capped) as the
+        # authoritative list, with the activity ids that back each one.
+        out["artex_findings"] = [{
+            "artex_id": f.get("id"), "vulnclass": f.get("vulnclass"), "name": f.get("name"),
+            "severity": f.get("severity"), "summary": _cap(f.get("summary"), narrative),
+            "poc": _cap(f.get("evidence"), 1500), "report": _cap(f.get("report"), 3500),
+            "evidence_refs": f.get("evidence_refs", []),
+        } for f in bundle["artex_findings"]]
+    return out

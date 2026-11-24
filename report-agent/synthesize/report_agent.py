@@ -52,6 +52,23 @@ RULES:
   MITRE tactic/technique IDs, URLs, parameter names, HTTP headers).
 """
 
+ARTEX_DIRECTIVE = """
+SOURCE = ARTEX. The bundle's artex_findings[] are findings ARTEX already CONFIRMED.
+They are the authoritative list — overriding the candidate-finding rule above:
+- Do NOT add findings that are not in artex_findings[]. Do NOT drop any.
+- ARTEX often reports the same weakness several times (same vulnclass + same host +
+  same endpoint/root cause). MERGE such duplicates into ONE finding; otherwise keep
+  them separate. Use the most complete report as the basis.
+- risk_level: critical/high -> High, medium -> Medium, low -> Low (take the highest of
+  merged items).
+- Each finding's evidence[] must cite db_ref_id values from that ARTEX finding's
+  evidence_refs (or other ids in the bundle that show the same thing), and put the PoC
+  in excerpt.
+- Also output a top-level "_artex_coverage" object: { "<finding.code>": [artex_id, ...] }
+  listing which ARTEX finding ids each of your findings covers. Every artex_id must
+  appear exactly once.
+"""
+
 _LANG_NAME = {"ko": "Korean (한국어)", "en": "English"}
 
 
@@ -115,13 +132,17 @@ def _build_user_prompt(bundle, schema_hint, lang="ko"):
 def synthesize(bundle: dict, client, *, lang: str = "ko", max_retries: int = 2, validate: bool = True) -> dict:
     schema_hint = _SCHEMA_PATH.read_text(encoding="utf-8")
     user = _build_user_prompt(bundle, schema_hint, lang)
+    system = SYSTEM_PROMPT + (ARTEX_DIRECTIVE if bundle.get("source") == "artex" else "")
     last_err = None
     for attempt in range(max_retries + 1):
-        reply = client.complete(SYSTEM_PROMPT, user)
+        reply = client.complete(system, user)
         doc = extract_json(reply)
         doc.setdefault("schema_version", "1.0")
+        coverage = doc.pop("_artex_coverage", None)
         doc, dropped = _ground(doc, bundle)
         doc.setdefault("_meta", {})["dropped_unsupported_findings"] = dropped
+        if coverage is not None:
+            doc["_meta"]["artex_coverage"] = coverage
         if not validate:
             return doc
         try:
@@ -130,7 +151,7 @@ def synthesize(bundle: dict, client, *, lang: str = "ko", max_retries: int = 2, 
         except Exception as e:  # jsonschema.ValidationError and friends
             last_err = str(e).splitlines()[0]
             user = (
-                _build_user_prompt(bundle, schema_hint)
+                _build_user_prompt(bundle, schema_hint, lang)
                 + f"\n\nYour previous output failed schema validation: {last_err}\n"
                 "Return corrected JSON only."
             )

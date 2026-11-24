@@ -66,3 +66,29 @@
 SCRAPER_PRIVATE_URL=https://someuser:somepass_CHANGE_ME@scraper/
 ```
 → `docker compose up -d pentagi` (backend 재시작). 이후 `browser` 쓰는 flow 1회면 `screenshots`에 PNG가 남고, report-agent가 `SCREENSHOTS_DIR` + evidence `{type:screenshot, path}`로 5장에 자동 임베드.
+
+## ARTEX 연동 (2026-11-24)
+
+ARTEX(Go + Postgres, `~/artex-global`)는 PentAGI와 달리 **확정 취약점을 `findings` 테이블에 이미 저장**한다(심각도·요약·PoC·상세 보고서 Markdown). 그래서 어댑터는 이 목록을 **권위 있는 취약점 목록**으로 bundle에 싣고(`artex_findings`), `activity` 테이블의 Bash/WebFetch 실행 기록을 기존 evidence 인덱스(terminal/actions)로 바꾼다. 렌더러·스키마·템플릿은 그대로다.
+
+| 항목 | 위치 |
+|---|---|
+| 읽기 전용 추출 SQL | `scripts/artex_export.sql` (SELECT만, read-only 세션) |
+| SSH로 추출(서버 무변경) | `ARTEX_PEM=... scripts/artex_export.sh <task_id>` → `data/artex/task<id>_raw.json` |
+| 어댑터 | `ingest/artex.py` (normalize · direct_doc · backfill), 테스트 `python -m ingest.test_artex` |
+| 라이브 DB | `--artex-task <id>` + `ARTEX_PGHOST/PORT/USER/PASSWORD/DATABASE` (세션 readonly 강제) |
+
+실행:
+```
+# LLM 없이 ARTEX 취약점을 1:1로 KPMG 양식에 매핑
+python cli.py --artex-export data/artex/task9_raw.json --artex-direct --output output/artex_task9.docx
+# LLM 정제(synthesize/artex_refine.py): 중복 병합 + 문안 + 공격경로/요약
+LLM_API_KEY=... LLM_MODEL=gpt-4.1 REPORT_CLIENT="ACME" python cli.py --artex-export data/artex/task9_raw.json --output output/artex_task9_llm.docx
+```
+
+LLM 정제는 한 번에 몰아 쓰지 않고 검증 가능한 작은 호출로 나눈다(일괄 합성은 gpt-4.1이 20건 중 4건만 쓰고 코드·분류를 임의로 바꿨음):
+1) 중복 그룹핑 1회 — 입력에 finding별 host:port·엔드포인트 힌트, 모든 id가 정확히 1번이어야 채택(아니면 전부 단독). 이어서 결정적 병합: 같은 host + 같은 1순위 엔드포인트 + 같은 vulnclass(단, 한 host에서 3건 이상이 1순위로 쓰는 로그인 페이지 같은 일반 경로는 제외).
+2) 그룹별 문안 1회씩(제목·상태·설명·영향·권고만). 코드·KPMG 분류·MITRE·위험도·증거·자산은 결정적.
+3) 공격경로·요약 1회 — 존재하지 않는 finding 코드나 형식이 틀린 MITRE id는 버림.
+최종 안전망으로 `backfill()`이 덮이지 않은 ARTEX id를 결정적으로 추가.
+`REPORT_CLIENT` / `REPORT_PROJECT_CODE` env로 표지 고객명·코드 접두어 지정(기본: 작업명 첫 단어 / `ARTEX-WEB`).
