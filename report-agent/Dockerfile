@@ -6,7 +6,7 @@
 #     -e OPEN_AI_KEY=... \
 #     -v "$PWD/out:/out" -v "$PWD/templates:/app/templates:ro" \
 #     report-agent --flow-id 3 --output /out/kgc.docx --lang ko
-FROM python:3.12-slim
+FROM python:3.12-slim-bookworm
 
 # python-docx/psycopg2 런타임만. 빌드 의존성 불필요(psycopg2-binary 사용).
 WORKDIR /app

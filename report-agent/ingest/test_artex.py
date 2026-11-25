@@ -150,6 +150,24 @@ def test_refine_merges_and_validates():
     assert doc["executive_summary"]["narrative"] == "요약"
 
 
+def test_refine_splits_cross_host_groups():
+    from synthesize.artex_refine import group_duplicates
+    raw = _raw()
+    other = dict(raw["findings"][1], id=3, summary="same leak on https://other.acme.test/x")
+    raw["findings"].append(other)
+    raw["assets"].append({"id": 102, "type": "service", "domain": "other.acme.test", "port": None})
+    b = artex.normalize(raw)
+    calls = {"n": 0}
+
+    def reply(system, user):
+        calls["n"] += 1
+        return '{"groups": [[1], [2, 3]]}'   # always mixes app.acme.test and other.acme.test
+    groups, _ = group_duplicates(MockLLM(reply), b["artex_findings"],
+                                 {100: "app.acme.test:443", 102: "other.acme.test"})
+    assert calls["n"] == 2                          # one corrective retry
+    assert sorted(map(sorted, groups)) == [[1], [2], [3]]
+
+
 def test_refine_rejects_bad_grouping():
     from synthesize.artex_refine import refine
     b = artex.normalize(_raw())

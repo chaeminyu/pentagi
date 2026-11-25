@@ -81,3 +81,35 @@ docker compose -f docker-compose.yml -f docker-compose.report.yml run --rm \
 - [ ] `--control-only`로 DB 접속·읽기 1차 확인(키 불필요)
 - [ ] `OPEN_AI_KEY`로 full 파이프라인 1회 → `out/kgc.docx`
 - [ ] `templates/kpmg_template.docx` 볼륨 마운트(원본 표지 필요 시)
+
+---
+
+# ARTEX EC2 배포 (CLI 실행)
+
+ARTEX(`~/artex-global`)는 **건드리지 않는다.** report-agent는 `~/report-agent`(별도 폴더)에 두고, 이미지 하나를 빌드해
+실행할 때마다 `--rm` 컨테이너로 ARTEX docker 네트워크(`artex-global_default`)에 붙어 Postgres(`postgres:5432`)를
+**읽기 전용 세션**으로 읽는다. LLM 키는 ARTEX `llm_profiles`(기본 id 2)에서 실행 시 읽는다 — 파일·env로 복사하지 않음.
+
+## 서버에 생기는 것 (전부 ARTEX 밖)
+- `~/report-agent/` : 소스, `templates/`(proprietary, 별도 복사), `out/`(보고서 출력)
+- docker 이미지 `report-agent:artex` (베이스 `python:3.12-slim-bookworm`, 서버에 캐시돼 있음)
+
+## 설치
+```bash
+# 로컬에서
+tar --exclude=data --exclude=output --exclude=.git -czf ra.tgz report-agent
+scp -i ARTEX.pem ra.tgz ubuntu@<artex-host>:~ && ssh ... 'mkdir -p ~/report-agent && tar xzf ra.tgz -C ~/ && rm ra.tgz'
+scp -i ARTEX.pem report-agent/templates/*.docx ubuntu@<artex-host>:~/report-agent/templates/
+# 서버에서
+cd ~/report-agent && sudo docker build -t report-agent:artex . && chmod +x scripts/artex-report.sh
+```
+
+## 실행
+```bash
+~/report-agent/scripts/artex-report.sh 9                  # LLM 정제, 국문 → ~/report-agent/out/ (sudo 없이 실행)
+~/report-agent/scripts/artex-report.sh 9 --artex-direct   # LLM 없이
+REPORT_CLIENT="ACME" ~/report-agent/scripts/artex-report.sh 9 --lang en
+```
+
+## 제거 (원복)
+`sudo docker rmi report-agent:artex && rm -rf ~/report-agent` — ARTEX 쪽은 원래 변경이 없으므로 이걸로 끝.

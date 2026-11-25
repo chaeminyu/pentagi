@@ -138,6 +138,27 @@ def artex_db_params() -> dict:
     }
 
 
+def llm_profile(profile_id: int) -> dict:
+    """OpenAI-compatible client config from ARTEX's llm_profiles (read-only).
+    Lets the report run with the key ARTEX already holds, without copying it."""
+    import psycopg2
+
+    with psycopg2.connect(**artex_db_params()) as conn:
+        conn.set_session(readonly=True, autocommit=True)
+        with conn.cursor() as cur:
+            cur.execute("SELECT format, base_url, model, api_key FROM llm_profiles WHERE id=%s",
+                        (profile_id,))
+            row = cur.fetchone()
+    if not row:
+        raise RuntimeError(f"ARTEX llm_profiles id={profile_id} not found")
+    fmt, base_url, model, api_key = row
+    if fmt != "openai":
+        raise RuntimeError(f"ARTEX profile {profile_id} is format={fmt!r}; only 'openai' is supported")
+    return {"base_url": base_url or "https://api.openai.com/v1", "api_key": api_key or "",
+            "model": os.getenv("LLM_MODEL") or model,
+            "temperature": float(os.getenv("LLM_TEMPERATURE", "0.2"))}
+
+
 def load_export(path: str) -> dict:
     return json.loads(Path(path).read_text(encoding="utf-8"))
 
@@ -338,7 +359,8 @@ def build_bundle_from_export(path: str) -> dict:
 def classify(vulnclass: str, name: str = ""):
     hay = f"{vulnclass} {name}".lower()
     for keys, val in _CLASS_MAP:
-        if any(k in hay for k in keys):
+        # word-start match: "rce" must not hit "brute fo-rce", "header" still hits "headers"
+        if any(re.search(r"\b" + re.escape(k), hay) for k in keys):
             return val
     return ("WEB700", "TA0001", "Initial Access", "T1190", "Exploit Public-Facing Application", "", "")
 
@@ -438,6 +460,8 @@ def engagement(bundle, lang="ko"):
     }
     hosts = sorted({_service(u) for f in bundle.get("artex_findings", [])
                     for u in _URL.findall(f.get("summary", "") + " " + f.get("evidence", ""))} - {""})
+    in_scope = {a.get("domain") for a in bundle.get("artex", {}).get("assets", []) if a.get("domain")}
+    hosts = [h for h in hosts if h.split(":")[0] in in_scope] or hosts
     scope = [{"no": i, "type": "Web", "url_or_target": f"https://{h}/"} for i, h in enumerate(hosts, 1)]
     if scope:
         eng["scope"] = scope
@@ -453,6 +477,8 @@ def map_finding(f, bundle, code, asset_map, lang="ko"):
     div, tac, tac_n, tech, tech_n, cwe, owasp = classify(f["vulnclass"], f["name"])
     secs = _md_sections(f["report"])
     urls = _URL.findall(f"{f['summary']}\n{f['evidence']}\n{f['report']}")
+    scope = {a.get("domain") for a in bundle.get("artex", {}).get("assets", []) if a.get("domain")}
+    urls = [u for u in urls if _service(u).split(":")[0] in scope] or urls  # skip attacker/3rd-party URLs
     url = urls[0].rstrip(".,") if urls else ""
     sev = f["severity"] or "info"
     by_id = {t["stdin_id"]: t for t in bundle.get("terminal", [])}

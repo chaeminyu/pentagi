@@ -94,7 +94,15 @@ def _load_findings(args):
         # small validated LLM calls on top of the deterministic mapping (synthesize/artex_refine.py)
         from ingest import artex
         from synthesize.artex_refine import refine
-        doc = refine(bundle, default_client(), lang=args.lang,
+        client = default_client()
+        if os.getenv("ARTEX_LLM_PROFILE") and not os.getenv("LLM_API_KEY"):
+            # reuse ARTEX's own LLM profile (read-only lookup) — no key copied anywhere
+            from llm import OpenAICompatClient
+            cfg = artex.llm_profile(int(os.environ["ARTEX_LLM_PROFILE"]))
+            print(f"[artex] LLM: ARTEX profile #{os.environ['ARTEX_LLM_PROFILE']} ({cfg['model']})",
+                  file=sys.stderr)
+            client = OpenAICompatClient(**cfg)
+        doc = refine(bundle, client, lang=args.lang,
                      log=lambda m: print(m, file=sys.stderr))
         doc, added = artex.backfill(doc, bundle, args.lang)  # final safety net; normally a no-op
         if added:

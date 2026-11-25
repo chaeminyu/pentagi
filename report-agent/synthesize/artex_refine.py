@@ -55,6 +55,10 @@ _PATHS = re.compile(r"(?<![A-Za-z0-9_.])/[A-Za-z][A-Za-z0-9_.-]*(?:/[A-Za-z0-9_.
 
 def _primary_host(f, asset_hosts=None):
     hosts = _HOSTPORT.findall(f"{f['summary']}\n{f['evidence']}\n{f['report']}")
+    # prefer in-scope hosts (ARTEX assets) over third-party / attacker URLs in the PoC
+    scope = {h.split(":")[0] for h in (asset_hosts or {}).values()}
+    in_scope = [h for h in hosts if h.split(":")[0] in scope]
+    hosts = in_scope or hosts
     if hosts:
         return max(set(hosts), key=lambda h: (f["summary"].find(h) >= 0, hosts.count(h)))
     # no URL in the text: fall back to the ARTEX assets the finding is linked to
@@ -121,16 +125,33 @@ def group_duplicates(client, findings, asset_hosts=None):
               "vulnclass": f["vulnclass"], "name": f["name"], "severity": f["severity"],
               "summary": _cap(f["summary"], 400), "poc_head": _cap(f["evidence"], 300)} for f in findings]
     ids = [f["id"] for f in findings]
-    try:
-        groups = extract_json(client.complete(GROUP_SYS, json.dumps(items, ensure_ascii=False)))["groups"]
-        flat = [int(i) for g in groups for i in g]
-        if sorted(flat) == sorted(ids) and all(g for g in groups):
-            groups, ok = [[int(i) for i in g] for g in groups], True
+    host = {it["id"]: it["primary_host"] for it in items}
+    user = json.dumps(items, ensure_ascii=False)
+    groups, ok = [[i] for i in ids], False
+    for _attempt in range(2):
+        try:
+            got = extract_json(client.complete(GROUP_SYS, user))["groups"]
+            got = [[int(i) for i in g] for g in got if g]
+        except Exception:  # malformed reply -> retry, then only the deterministic merge
+            continue
+        if sorted(i for g in got for i in g) != sorted(ids):
+            problem = "every id must appear exactly once"
         else:
-            groups, ok = [[i] for i in ids], False
-    except Exception:  # malformed reply -> only the deterministic merge
-        groups, ok = [[i] for i in ids], False
-    return _merge_same_key(groups, findings, asset_hosts), ok
+            mixed = [g for g in got if len({host[i] for i in g if host[i]}) > 1]
+            if not mixed:
+                groups, ok = got, True
+                break
+            problem = f"these groups mix different primary_host values, split them: {mixed}"
+            groups, ok = got, True  # keep for the host-split fallback below
+        user = json.dumps(items, ensure_ascii=False) + f"\n\nYour previous grouping was invalid: {problem}. Return corrected JSON."
+    # hard rule: one application per group
+    split = []
+    for g in groups:
+        by_host = {}
+        for i in g:
+            by_host.setdefault(host[i] or f"?{i}", []).append(i)
+        split.extend(by_host.values())
+    return _merge_same_key(split, findings, asset_hosts), ok
 
 
 # ---- 2. per-group text --------------------------------------------------
