@@ -276,7 +276,6 @@ def render_from_template(data, output_path, lang="ko"):
     else:
         R._methodology(doc, data.get("methodology"), lang)
     R._executive_summary(doc, data, lang)
-    R._master_table(doc, data["findings"], lang)
     R._attack_surface(doc, data, lang)
     R._finding_details(doc, data["findings"], lang)
     R._attack_paths(doc, data.get("attack_paths"), lang)

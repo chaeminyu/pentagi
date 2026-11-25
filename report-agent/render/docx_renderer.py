@@ -97,37 +97,10 @@ def _methodology(doc, method, lang="ko"):
 
 
 def _executive_summary(doc, data, lang="ko"):
-    doc.add_heading(L(lang, "es.title"), level=1)
-    findings = data["findings"]
-    if not findings:
-        doc.add_paragraph(L(lang, "es.empty"))
-        return
-    counts = Counter(f.get("title", "Unknown") for f in findings)
-    risk_counts = Counter(f.get("risk_level", "Info") for f in findings)
-    override = (data.get("executive_summary") or {}).get("narrative")
-    if override:
-        doc.add_paragraph(override)
-    else:
-        parts = ", ".join(L(lang, "es.case", n=n, t=t) for t, n in counts.most_common())
-        doc.add_paragraph(L(lang, "es.auto", n=len(findings), parts=parts))
-    styled_table(doc, L(lang, "tbl.risk"),
-                 [[risk_disp(lang, lvl), risk_counts.get(lvl, 0)]
-                  for lvl in ("High", "Medium", "Low", "Info") if risk_counts.get(lvl, 0)],
-                 risk_col=0)
-    _tcap(doc, lang, "cap.risk")
-
-
-def _master_table(doc, findings, lang="ko"):
-    if not findings:
-        return
-    doc.add_heading(L(lang, "mt.title"), level=2)
-    rows = []
-    for i, f in enumerate(sorted(findings, key=lambda x: RISK_ORDER.get(x.get("risk_level"), 9)), 1):
-        rows.append([i, f.get("type", ""), f.get("service", ""), f.get("title", ""),
-                     f.get("code", ""), risk_disp(lang, f.get("risk_level", "")), f.get("description", "")])
-    styled_table(doc, L(lang, "tbl.master"),
-                 rows, risk_col=5, widths=[0.8, 1.58, 1.58, 4.72, 2.1, 1.74, 4.5])
-    _tcap(doc, lang, "cap.master")
+    """Section 3 on its own landscape page: the 'Vulnerability Analysis & Assessment
+    Result' table (render/exec_summary.py). It also replaces the old master table."""
+    from .exec_summary import render_executive_summary
+    render_executive_summary(doc, data, lang, _tcap)
 
 
 def _mitre_label(m):
@@ -292,7 +265,6 @@ def render_report(data: dict, output_path: str, lang: str = "ko") -> str:
     _overview(doc, data["engagement"], lang)
     _methodology(doc, data.get("methodology"), lang)
     _executive_summary(doc, data, lang)
-    _master_table(doc, data["findings"], lang)
     _attack_surface(doc, data, lang)
     _finding_details(doc, data["findings"], lang)
     _attack_paths(doc, data.get("attack_paths"), lang)

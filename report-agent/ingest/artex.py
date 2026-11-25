@@ -502,7 +502,12 @@ def map_finding(f, bundle, code, asset_map, lang="ko"):
     out = {
         "code": code,
         "title": f["name"] or f["vulnclass"] or "Unclassified",
-        "service": _service(url) or (bundle.get("flow") or {}).get("title", ""),
+        # no URL in the text -> the host of an ARTEX asset the finding is linked to
+        "service": _service(url) or next(
+            (f"{a['domain']}:{a['port']}" if a.get("port") else a["domain"]
+             for a in bundle.get("artex", {}).get("assets", [])
+             if a.get("id") in (f.get("asset_ids") or []) and a.get("domain")),
+            (bundle.get("flow") or {}).get("title", "")),
         "type": "Web",
         "checklist_code": div,
         "division": f"{div} {_DIVISION_NAME.get(lang, _DIVISION_NAME['ko'])[div]}",

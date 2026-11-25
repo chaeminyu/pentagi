@@ -84,6 +84,15 @@ STR = {
                     "(정찰·정적분석 단계). 공격 표면 수집 및 통제 증빙은 아래 해당 섹션을 참조하시기 바랍니다.",
         "es.auto": "모의해킹 결과, 총 {n}건의 취약점이 식별되었습니다. 세부 유형은 {parts}입니다.",
         "es.case": "{t} {n}건",
+        "es.sub": "3.1 진단 결과 요약",
+        "es.lead": "{s}개 서비스를 대상으로 모의해킹한 결과, 총 {n}개의 취약점이 발견되었습니다"
+                   "(점검 범주 {i}개, 위험도별: {risk}).",
+        "es.risk_part": "{r} {n}건",
+        "es.banner": "Vulnerability Analysis & Assessment Result",
+        "tbl.es_left": ["No", "구분", "서비스", "발견된 취약점", "취약 내용"],
+        "tbl.es_right": ["이행진단 결과", "진단 날짜", "수행원", "비고"],
+        "es.none": "발견된 취약점 없음",
+        "cap.es": "진단 결과 요약",
         "tbl.risk": ["위험도", "건수"],
         # 모의해킹 결과(마스터표)
         "mt.title": "모의해킹 점검 결과",
@@ -168,6 +177,15 @@ STR = {
         "es.auto": "As a result of penetration testing, a total of {n} vulnerabilities were identified, "
                    "including {parts}.",
         "es.case": "{n} case(s) of {t}",
+        "es.sub": "3.1 Summary of Results",
+        "es.lead": "Penetration testing of {s} service(s) identified {n} vulnerabilities "
+                   "({i} check categories; by risk: {risk}).",
+        "es.risk_part": "{r} {n}",
+        "es.banner": "Vulnerability Analysis & Assessment Result",
+        "tbl.es_left": ["No", "Type", "Service", "Vulnerability", "Details"],
+        "tbl.es_right": ["Retest Result", "Retest Date", "Tester", "Remarks"],
+        "es.none": "No vulnerabilities found",
+        "cap.es": "Summary of Results",
         "tbl.risk": ["Risk Level", "Count"],
         "mt.title": "Penetration Testing Result",
         "tbl.master": ["No", "Type", "Service", "Vulnerability", "Code", "Risk", "Description"],
