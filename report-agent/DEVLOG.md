@@ -402,4 +402,5 @@ flow3 full 파이프라인을 실 LLM로 돌린 산출물(findings 3·통제증�
 
 - **표지·2쪽 배경 이미지 상단 흰 띠:** 템플릿의 전면 이미지 그룹이 단락 기준 −상단여백(−1080135 EMU)으로 앵커돼 있어 단락 위치가 조금만 밀려도 이미지가 내려감 → `template_renderer._pin_full_page_images`가 페이지 높이 95% 이상 앵커 이미지를 "페이지 기준 0"으로 고정.
 - **지저분한 증거 텍스트:** 출처는 ARTEX activity 테이블의 Bash tool_use/tool_result(curl 명령과 HTTP 응답 전체). `ingest/artex.tidy_output`으로 HTTP 상태·헤더는 유지하고 HTML은 `<head>`·script·style·meta/link·주석·골격 태그 제거, 들여쓰기·연속 빈 줄 정리, 줄 수 상한 후 "… (N줄 생략)". `tidy_command`는 `cd <작업폴더> &&` 접두어 제거.
+- 그림 캡션: 여러 줄 셸 스크립트 명령은 `command_caption`으로 "터미널 실행 결과 (첫 URL)"로 축약.
 - 점검 계정 로그인 검증은 사용자 지시로 보류(on hold).

@@ -476,13 +476,28 @@ def engagement(bundle, lang="ko"):
     return eng
 
 
-_CD_PREFIX = re.compile(r"^\s*cd\s+\S+\s*&&\s*")
+_CD_PREFIX = re.compile(r"^\s*cd\s+\S+\s*(?:&&|;)\s*")
 _HTML_NOISE = re.compile(r"^\s*<(?:meta|link|script|/script|style|/style|!--)[^>]*>.*$", re.I)
 
 
 def tidy_command(cmd):
     """'cd /app/data/tasks/16/i111 && curl ...' -> 'curl ...' (worker dir is noise)."""
     return _CD_PREFIX.sub("", (cmd or "").strip())
+
+
+def command_caption(cmd, lang="ko"):
+    """Short caption for a terminal step: the command itself when it is one short line,
+    otherwise 'Terminal output (<first URL>)' instead of a multi-line shell script."""
+    c = tidy_command(cmd)
+    if "\n" not in c and len(c) <= 100:
+        return c
+    label = "터미널 실행 결과" if lang == "ko" else "Terminal output"
+    m = _URL.search(c)
+    if m:
+        url = m.group(0).rstrip(".,;'\")")
+        return f"{label} ({url})"
+    first = c.split("\n", 1)[0].strip()
+    return f"{label} ({first[:80]}…)" if first else label
 
 
 def tidy_output(text, max_lines=25, max_chars=1500, lang="ko"):
@@ -541,7 +556,7 @@ def map_finding(f, bundle, code, asset_map, lang="ko"):
     for ref in f["evidence_refs"][1:]:
         t = by_id.get(ref)
         if t:
-            evidence.append({"type": "termlog", "db_ref_id": ref, "caption": tidy_command(t["command"])[:160],
+            evidence.append({"type": "termlog", "db_ref_id": ref, "caption": command_caption(t["command"], lang),
                              "excerpt": tidy_output(t["output"], lang=lang)})
     for tr in f.get("traffic", []):
         evidence.append({"type": "packet", "caption": f"{tr.get('method')} {tr.get('url')} -> {tr.get('status')}",

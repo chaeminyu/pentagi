@@ -196,6 +196,9 @@ def test_tidy_output_http_html():
     capped = artex.tidy_output("\n".join(f"line {i}" for i in range(100)), max_lines=10)
     assert capped.splitlines()[-1] == "… (90줄 생략)"
     assert artex.tidy_command("cd /app/data/tasks/16 && curl -s http://a/") == "curl -s http://a/"
+    script = "cd /app/data/tasks/19/i143; U=https://h/lab/login.jsp\nrm -f cj; curl -sk -c cj $U"
+    assert artex.command_caption(script) == "터미널 실행 결과 (https://h/lab/login.jsp)"
+    assert artex.command_caption("cd /x; curl -s http://a/") == "curl -s http://a/"
 
 
 if __name__ == "__main__":
