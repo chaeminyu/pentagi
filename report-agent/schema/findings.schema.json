@@ -273,6 +273,11 @@
       "items": {
         "$ref": "#/$defs/evidence"
       }
+    },
+    "exploration_graph": {
+      "type": ["object", "null"],
+      "description": "ARTEX exploration path (goal/intent/fact/finding nodes + edges); rendered as the attack-path diagram.",
+      "additionalProperties": true
     }
   },
   "$defs": {

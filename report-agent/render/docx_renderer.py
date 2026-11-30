@@ -241,10 +241,47 @@ def _finding_details(doc, findings, lang="ko"):
         _render_solution(doc, f, lang)
 
 
-def _attack_paths(doc, paths, lang="ko"):
-    if not paths:
+def _exploration_graph(doc, data, lang="ko"):
+    """ARTEX 'Exploration path' (item 7): the goal→intent→fact→finding graph as a
+    rendered diagram when the capture step produced one, else the Mermaid source as
+    editable text so the content is still in the report."""
+    graph = data.get("exploration_graph")
+    if not graph or not graph.get("nodes"):
+        return
+    doc.add_heading(L(lang, "ap.graph"), level=2)
+    img = graph.get("image_path")
+    if img and os.path.isfile(img):
+        pic = doc.add_paragraph()
+        pic.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        pic.add_run().add_picture(img, width=Cm(16))
+        _fcap(doc, lang, L(lang, "cap.graph"))
+        return
+    try:
+        from synthesize.graph_mermaid import build
+        src = build(graph, lang)
+    except Exception:
+        src = ""
+    if src:
+        cp = doc.add_paragraph(src)
+        cp.style = doc.styles["Normal"]
+        for run in cp.runs:
+            run.font.name = "Consolas"
+            run.font.size = Pt(8)
+
+
+def _attack_paths(doc, data, lang="ko"):
+    # accepts the full document (preferred) or a bare attack_paths list (back-compat)
+    if isinstance(data, dict):
+        paths = data.get("attack_paths") or []
+        graph = data.get("exploration_graph")
+    else:
+        paths, graph = (data or []), None
+    has_graph = bool(graph and graph.get("nodes"))
+    if not paths and not has_graph:
         return
     doc.add_heading(L(lang, "ap.title"), level=1)
+    if has_graph:
+        _exploration_graph(doc, {"exploration_graph": graph}, lang)
     for p in paths:
         doc.add_heading(f"[{p.get('path_id','')}] {p.get('name','')}", level=2)
         rows = []
@@ -318,7 +355,7 @@ def render_report(data: dict, output_path: str, lang: str = "ko") -> str:
     _executive_summary(doc, data, lang)
     _attack_surface(doc, data, lang)
     _finding_details(doc, data["findings"], lang)
-    _attack_paths(doc, data.get("attack_paths"), lang)
+    _attack_paths(doc, data, lang)
     _control_evidence(doc, data, lang)
     _evidence_appendix(doc, data, lang)
     out = Path(output_path)

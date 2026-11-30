@@ -437,3 +437,11 @@ task 16(그림2가 단계별 PoC라 더 좋음) vs task 19(원시 HTTP 덤프) �
 - 렌더(`render/docx_renderer.py`): kv 표에서 '조치 방안' 행 제거 → 취약점 말미(증빙 뒤)에 **조치 방안** 블록으로 출력. `_remediation_map()`가 checklist_code로 조회, 있으면 **KPMG 권고안 그대로**(text 문단 + Consolas 코드), 없으면 기존 LLM `solution` 폴백. `render/test_remediation.py` 3케이스.
 - task 19 재생성 검증: WEB.610 → KPMG SQLi 보안대책(Stored Procedure 예시·특수문자 필터링표 등) 그대로 삽입 확인.
 - 매핑 주의: 모바일 권고안 MOB.410='딥 링크'(내용은 URI Scheme) ↔ 체크리스트 MOB.410='URI Scheme 검증 미흡'(코드 동일, 사용). 체크리스트 MOB.220(클립보드)은 권고안에 없음 → LLM 폴백. 권고안 MOB.510은 체크리스트에 없어 미사용.
+
+## 2026-11-30 — ⑦-구현: 공격 경로(Exploration path) 도형화
+
+- ARTEX 대시보드 그래프(React Flow)를 화면 캡처하는 대신 **DB 데이터로 mermaid flowchart를 직접 생성**(글씨 잘림·문구 수정 불가 문제 해결).
+- 데이터: `scripts/artex_export.sql`에 `exploration_edges` 추가(기존 nodes와 함께). `ingest/artex.normalize`가 `_exploration_graph(nodes, edges)`로 compact 그래프(노드 id/kind/state/label + 엣지 src/dst/rel)를 bundle→doc `exploration_graph`에 실음(refine·direct 양쪽).
+- mermaid 생성: `synthesize/graph_mermaid.build(graph, lang)` — goal=stadium·intent=rect·fact=flag·**finding=빨간 강조**, 엣지 rel 한글화(파생/기반/입증), 라벨 42자 캡·특수문자 새니타이즈. dangling 엣지 제거.
+- 렌더: capture 단계(`capture/browser.Session.diagram` + 벤더 `capture/vendor/mermaid.min.js` 인라인, 네트워크 없음)가 PNG로 렌더→`graph['image_path']`. `render/docx_renderer._exploration_graph`가 6장(공격 경로 분석) 서두에 그림으로 삽입. **capture 미사용(브라우저 없음) 시 mermaid 소스를 편집 가능한 코드 블록으로 폴백**.
+- 스키마에 `exploration_graph` 허용. 테스트 `synthesize/test_graph_mermaid.py`(shape/rel/새니타이즈/dangling). task 19 로컬 렌더 확인(9노드, 17KB PNG).

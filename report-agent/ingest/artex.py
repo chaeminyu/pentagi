@@ -206,6 +206,25 @@ def _pairs(activity):
             yield a, results.get(a.get("tool_use_id"))
 
 
+def _node_label(n):
+    """Short human label for an exploration node, from its payload."""
+    p = _payload(n)
+    txt = p.get("text") or p.get("summary") or p.get("name") or p.get("goal") or p.get("fact") or ""
+    return _clean(str(txt))
+
+
+def _exploration_graph(nodes, edges):
+    """Compact goal→intent→fact→finding graph for the report diagram (item 7):
+    the ARTEX 'Exploration path'. Nodes carry a short label + kind + state; edges
+    keep src/dst/rel. Only nodes that appear are kept."""
+    ids = {n["id"] for n in nodes if n.get("id") is not None}
+    gnodes = [{"id": n["id"], "kind": n.get("kind"), "state": n.get("state"),
+               "label": _node_label(n)} for n in nodes if n.get("id") is not None]
+    gedges = [{"src": e.get("src_id"), "dst": e.get("dst_id"), "rel": e.get("rel")}
+              for e in edges if e.get("src_id") in ids and e.get("dst_id") in ids]
+    return {"nodes": gnodes, "edges": gedges}
+
+
 def normalize(raw: dict) -> dict:
     task = raw.get("task") or {}
     nodes = raw.get("nodes") or []
@@ -283,6 +302,7 @@ def normalize(raw: dict) -> dict:
                                               "completed_at", "created_at")},
             "assets": raw.get("assets") or [],
             "scope": raw.get("scope") or [],
+            "graph": _exploration_graph(nodes, raw.get("edges") or []),
         },
     }
     bundle["artex_findings"] = _findings(raw, bundle)
@@ -605,6 +625,7 @@ def direct_doc(bundle, lang="ko") -> dict:
     findings = [map_finding(f, bundle, f"{eng['project_code']}-{i:02d}", asset_map, lang)
                 for i, f in enumerate(fs, 1)]
     doc = {"schema_version": "1.0", "engagement": eng, "assets": assets, "findings": findings,
+           "exploration_graph": (bundle.get("artex") or {}).get("graph"),
            "_meta": {"mode": "artex-direct",
                      "artex_coverage": {fd["code"]: [f["id"]] for fd, f in zip(findings, fs)}}}
     # no LLM here: the keyword guess stands in for the checklist judgement

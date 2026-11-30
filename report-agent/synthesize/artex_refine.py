@@ -277,6 +277,7 @@ def refine(bundle, client, lang="ko", workers=4, log=print):
     coverage = {b[0]["code"]: b[1] for b in built}
 
     doc = {"schema_version": "1.0", "engagement": eng, "assets": assets, "findings": findings,
+           "exploration_graph": (bundle.get("artex") or {}).get("graph"),
            "_meta": {"mode": "artex-refine", "artex_coverage": coverage}}
     # checklist item per finding (LLM), then codes renumbered in checklist order —
     # before attack paths so the paths cite the final codes

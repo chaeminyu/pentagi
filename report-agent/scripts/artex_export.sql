@@ -17,6 +17,9 @@ SELECT json_build_object(
       FROM exploration_nodes
       WHERE exploration_id = (SELECT exploration_id FROM tasks WHERE id = :task_id)
         AND kind IN ('goal','intent','fact','finding')) n), '[]'::json),
+  'edges', COALESCE((SELECT json_agg(e ORDER BY e.src_id, e.dst_id) FROM (
+      SELECT src_id, dst_id, rel FROM exploration_edges
+      WHERE exploration_id = (SELECT exploration_id FROM tasks WHERE id = :task_id)) e), '[]'::json),
   'findings', COALESCE((SELECT json_agg(f ORDER BY f.id) FROM (
       SELECT id, node_id, vulnclass, name, severity, summary, evidence, worker,
              asset_ids, status, report, created_at

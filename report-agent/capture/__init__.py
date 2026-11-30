@@ -54,6 +54,29 @@ def _labels(lang):
             else {"live": "Vulnerable page", "card": "Request/response evidence"})
 
 
+def _capture_diagram(doc, sess, out_dir, lang, log):
+    """Render the ARTEX exploration graph to a PNG and attach its path to the doc
+    (item 7). Best-effort: on any failure the renderer falls back to Mermaid text."""
+    graph = doc.get("exploration_graph")
+    if not graph or not graph.get("nodes"):
+        return
+    try:
+        from synthesize.graph_mermaid import build
+        src = build(graph, lang)
+        if not src:
+            return
+        title = "공격 경로 (Exploration path)" if lang == "ko" else "Exploration path"
+        data, ext = sess.diagram(src, title)
+        path = os.path.join(out_dir, f"exploration_graph{ext}")
+        with open(path, "wb") as fh:
+            fh.write(data)
+        graph["image_path"] = path
+        log(f"[capture] exploration diagram rendered ({len(data) // 1024} KB, "
+            f"{len(graph['nodes'])} nodes)")
+    except Exception as e:
+        log(f"[capture] exploration diagram skipped: {type(e).__name__}: {str(e)[:120]}")
+
+
 def capture_findings(doc, client=None, *, auth=None, lang="ko", out_dir=None, log=print,
                      session_factory=None):
     """Adds {"type":"screenshot","path":...} evidence to findings. Returns the temp dir."""
@@ -119,6 +142,7 @@ def capture_findings(doc, client=None, *, auth=None, lang="ko", out_dir=None, lo
             # pictures first, then the remaining text evidence
             rest = [e for j, e in enumerate(f.get("evidence") or []) if j != carded]
             f["evidence"] = new_ev + rest
+        _capture_diagram(doc, sess, out_dir, lang, log)
     finally:
         sess.close()
     log(f"[capture] {stats['live']} live + {stats['card']} card image(s), "

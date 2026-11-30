@@ -115,6 +115,8 @@ STR = {
         "ap.title": "6. 공격 경로 분석 (MITRE ATT&CK)",
         "tbl.attackpath": ["No.", "MITRE 기법", "취약점", "이동 시나리오"],
         "ap.recs": "권고 사항:",
+        "ap.graph": "공격 경로 (Exploration Path)",
+        "cap.graph": "공격 경로 — 탐색 그래프",
         # 7 통제 증빙
         "ce.title": "7. 통제 증빙 (HITL 감사추적)",
         "ce.body": "수행 기간 동안 AI는 Human-in-the-Loop 통제 하에 동작했습니다. 아래 항목은 운용자 "
@@ -204,6 +206,8 @@ STR = {
         "ap.title": "6. Attack Path Analysis (MITRE ATT&CK)",
         "tbl.attackpath": ["No.", "MITRE Technique", "Finding", "Movement Scenario"],
         "ap.recs": "Recommendations:",
+        "ap.graph": "Exploration Path",
+        "cap.graph": "Attack path — exploration graph",
         "ce.title": "7. Control Evidence (HITL Audit Trail)",
         "ce.body": "During the engagement the AI operated under Human-in-the-Loop control. The entries "
                    "below record where it paused for operator approval and where it refused actions "

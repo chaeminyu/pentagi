@@ -299,7 +299,7 @@ def render_from_template(data, output_path, lang="ko"):
     R._executive_summary(doc, data, lang)
     R._attack_surface(doc, data, lang)
     R._finding_details(doc, data["findings"], lang)
-    R._attack_paths(doc, data.get("attack_paths"), lang)
+    R._attack_paths(doc, data, lang)
     R._control_evidence(doc, data, lang)
     R._evidence_appendix(doc, data, lang)
 
