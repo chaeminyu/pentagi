@@ -137,6 +137,47 @@ def _checklist_cell(f, lang="ko"):
     return f"{CL.division_label(it['division'], lang)} > {it['code']} {it[lang if lang == 'en' else 'ko']}"
 
 
+_REMEDIATION = None  # lazy: {checklist_code: [{"kind":"text"|"code","text":...}, ...]}
+_REMEDIATION_PATH = Path(__file__).resolve().parent.parent / "templates" / "kpmg_remediation.json"
+
+
+def _remediation_map():
+    """KPMG recommendation '보안 대책/대응 방안' blocks, keyed by checklist code.
+    Proprietary → templates/ (gitignored); absent → {} so the LLM solution is used."""
+    global _REMEDIATION
+    if _REMEDIATION is None:
+        import json
+        try:
+            _REMEDIATION = json.loads(_REMEDIATION_PATH.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            _REMEDIATION = {}
+    return _REMEDIATION
+
+
+def _render_solution(doc, f, lang):
+    """조치 방안 block at the end of a finding: the KPMG recommendation verbatim when the
+    finding's checklist code has one (text paragraphs + monospace code), else the agent's
+    own `solution` text. Nothing when neither exists."""
+    blocks = _remediation_map().get(f.get("checklist_code") or "")
+    sol = (f.get("solution") or "").strip()
+    if not blocks and not sol:
+        return
+    head = doc.add_paragraph()
+    head.add_run(L(lang, "kv.solution")).bold = True
+    if not blocks:
+        doc.add_paragraph(sol)
+        return
+    for b in blocks:
+        if b.get("kind") == "code":
+            cp = doc.add_paragraph(b.get("text", ""))
+            cp.style = doc.styles["Normal"]
+            for run in cp.runs:
+                run.font.name = "Consolas"
+                run.font.size = Pt(8)
+        elif b.get("text", "").strip():
+            doc.add_paragraph(b["text"])
+
+
 def _resolve_image(ev):
     """Local path of an evidence screenshot, or None. Only image-bearing evidence
     (type screenshot/figure) with an existing file. The PentAGI browser tool writes
@@ -171,8 +212,7 @@ def _finding_details(doc, findings, lang="ko"):
             (L(lang, "kv.url"), f.get("url", "")),
             (L(lang, "kv.parameter"), f.get("parameter", "")),
             (L(lang, "kv.mitre"), _mitre_label(f.get("mitre"))),
-            (L(lang, "kv.solution"), f.get("solution", "")),
-        ]
+        ]  # 조치 방안 is rendered as a block after the evidence (KPMG recommendation verbatim)
         kv_table(doc, [(k, v) for k, v in pairs if v], left_width=3.24)
         if f.get("description"):
             doc.add_paragraph(f["description"])
@@ -198,6 +238,7 @@ def _finding_details(doc, findings, lang="ko"):
                 for run in code_p.runs:
                     run.font.name = "Consolas"
                     run.font.size = Pt(8)
+        _render_solution(doc, f, lang)
 
 
 def _attack_paths(doc, paths, lang="ko"):

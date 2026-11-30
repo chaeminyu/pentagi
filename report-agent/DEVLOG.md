@@ -404,3 +404,36 @@ flow3 full 파이프라인을 실 LLM로 돌린 산출물(findings 3·통제증�
 - **지저분한 증거 텍스트:** 출처는 ARTEX activity 테이블의 Bash tool_use/tool_result(curl 명령과 HTTP 응답 전체). `ingest/artex.tidy_output`으로 HTTP 상태·헤더는 유지하고 HTML은 `<head>`·script·style·meta/link·주석·골격 태그 제거, 들여쓰기·연속 빈 줄 정리, 줄 수 상한 후 "… (N줄 생략)". `tidy_command`는 `cd <작업폴더> &&` 접두어 제거.
 - 그림 캡션: 여러 줄 셸 스크립트 명령은 `command_caption`으로 "터미널 실행 결과 (첫 URL)"로 축약.
 - 점검 계정 로그인 검증은 사용자 지시로 보류(on hold).
+
+## 2026-11-30 — 매니저 중간보고 피드백 (오늘 할 일 1~7) + 이행 계획
+
+task 16(그림2가 단계별 PoC라 더 좋음) vs task 19(원시 HTTP 덤프) 비교로 카드 품질 편차 원인 확인: 카드 소스가 "단계별 PoC 서술"로 고정돼 있지 않아 LLM이 원시 터미널 응답을 고르면 지저분해짐. 아래 1~7번 반영 예정(3·4 나중, 6 후순위).
+
+**1. 템플릿 유사도 — '조치 방안'을 KPMG 권고안 그대로 (LLM 작성 X)**
+- 입력: `[KPMG] 웹 애플리케이션 보안 권고안_v2.0`, `[KPMG] 모바일 애플리케이션 보안 권고안_v1.0`(사용자 제공, 서버 업로드 허용).
+- 구조 확인: 웹 문서는 `[WEB.NNN]`(제목2) 아래 `취약점 설명`/`보안 대책`(제목3). **checklist.py 코드와 1:1** → finding.checklist_code로 `보안 대책` 블록(문단+코드 테이블)을 추출해 '조치 방안'에 **그대로** 삽입(LLM 생성 금지).
+- 구현: 권고안 docx를 1회 파싱해 `{code: 보안대책 블록}` 맵(JSON/py) 생성 → 렌더 시 코드로 조회해 넣고, 없으면 기존 LLM 문안 폴백.
+- **주의(모바일):** 권고안 모바일 코드셋이 현재 체크리스트(사용자 목차 이미지 14항목)와 불일치 — 권고안은 MOB.410=딥 링크, MOB.500 단말보안 포함(구버전). 모바일은 코드 직결 불가 → 코드/항목명 **매핑표** 필요.
+- 세부 tweaking(표 항목 등)은 사용자 추가 지시 대기.
+
+**2. 실제 이행 테스트 + 5. 증적 일관성 가드레일 (하나로 묶음)**
+- 매니저 지시 핵심: 주어진 점검 계정으로 로그인하는 게 아니라, **인증 우회 취약점을 실제로 사용해 인증 성공 화면을 캡처**. 즉 `' OR '1'='1` 같은 페이로드를 로그인 폼에 넣어 우회→로그인된 화면을 브라우저로 이행·촬영.
+- 스크린샷 구성 확장: 현재 ⓐ취약 페이지 ⓑ요청·응답 카드 → ⓒ**취약 이행 화면**(예: 페이로드 입력/우회 진행) ⓓ**이행 완료 화면**(예: 우회 성공해 로그인된 상태) 추가. task 19 예: 인증 우회 과정 1장 + 우회 완료(계정 'test' 로그인됨) 1장.
+- 가드레일(품질 일관성): 카드 소스를 **번호 매겨진 단계별 PoC 서술로 고정**(원시 터미널 덤프는 보조로만). plan 프롬프트에 "단계별(요청→응답→결과) 서술 우선, 원시 헤더 나열 금지" 규칙 + 검증에서 단계 서술 우선 선택. 이행 화면은 browser.py가 페이로드를 폼에 입력·제출하는 시퀀스를 수행하며 각 단계 캡처.
+- 안전: 이행은 scope 호스트의 로그인 폼 제출에 한함(기존 로그인 phase 예외 재사용), 읽기 전용 PoC 범위 유지, 상태 변경 요청은 계속 차단.
+
+**6. PPT 구현** — 후순위(중요도 낮음). docx→요약 슬라이드(python-pptx) 가능성만 열어둠.
+
+**7. 공격경로(Exploration path) 도형화**
+- ARTEX 대시보드 그래프는 React Flow(mermaid 아님). **원본 데이터는 DB**: `tasks.exploration_id` → `exploration_nodes`(kind goal/intent/fact/finding, payload jsonb)·`exploration_edges`(rel spawns/derived_from/proves). task 19에서 확인됨.
+- 구현: ingest 단계에서 task의 노드/엣지를 읽어 **mermaid flowchart 생성**(화면 캡처 대신 — 글씨 잘림·문구 수정 문제 해결) → 보고서에 도형 삽입. docx 삽입은 mermaid→이미지 렌더 vs python-docx 네이티브 도형, 착수 시 결정.
+
+**3. mini 모델로 토큰 절약 / 4. Sonnet-lite로 보고서 생성(키 동일)** — 사용자 지시로 나중. (현재 ARTEX llm_profile #2 gpt-5.4-mini 사용 중, task 19는 Sonnet-lite로 점검됨.)
+
+## 2026-11-30 — ①-구현: '조치 방안'을 KPMG 권고안에서 그대로 삽입
+
+- 입력: `[KPMG] 웹…v2.0`·`[KPMG] 모바일…v1.0` 권고안 docx → `scripts/make_remediation.py`로 각 항목의 **보안 대책(웹)/대응 방안(모바일)** 블록을 추출 → `templates/kpmg_remediation.json`(코드→블록 리스트, 블록 kind=text|code). gitignore·dockerignore에 proprietary로 제외, 런타임 `templates/` ro 마운트로 전달.
+- 추출 결과 48코드: **웹 34(전부), 모바일 14**. 코드가 checklist.py와 1:1 매칭. 코드 테이블은 셀 문단 개행 보존(예시 코드 줄바꿈 유지). `[그림 N]`·`[표 N]` 캡션 줄은 제외, 그림 이미지는 미반영(특히 모바일은 이미지 多 — 텍스트 대응방안만).
+- 렌더(`render/docx_renderer.py`): kv 표에서 '조치 방안' 행 제거 → 취약점 말미(증빙 뒤)에 **조치 방안** 블록으로 출력. `_remediation_map()`가 checklist_code로 조회, 있으면 **KPMG 권고안 그대로**(text 문단 + Consolas 코드), 없으면 기존 LLM `solution` 폴백. `render/test_remediation.py` 3케이스.
+- task 19 재생성 검증: WEB.610 → KPMG SQLi 보안대책(Stored Procedure 예시·특수문자 필터링표 등) 그대로 삽입 확인.
+- 매핑 주의: 모바일 권고안 MOB.410='딥 링크'(내용은 URI Scheme) ↔ 체크리스트 MOB.410='URI Scheme 검증 미흡'(코드 동일, 사용). 체크리스트 MOB.220(클립보드)은 권고안에 없음 → LLM 폴백. 권고안 MOB.510은 체크리스트에 없어 미사용.

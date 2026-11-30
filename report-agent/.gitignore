@@ -1,6 +1,7 @@
 # Public fork — never commit real client data or proprietary KPMG templates
 templates/*.docx
 templates/*.dotx
+templates/*.json
 output/
 *.env
 .env
