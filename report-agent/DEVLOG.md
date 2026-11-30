@@ -349,3 +349,57 @@ flow3 full 파이프라인을 실 LLM로 돌린 산출물(findings 3·통제증�
 - 별도 EC2의 대시보드(개발 중)에서 PentAGI·ARTEX 모델 제어.
 - 플로우: **[대시보드 버튼 → 보고서 생성] → [지정 S3 버킷 저장] → [대시보드 '보고서 다운받기' → 로컬 PC 저장]**.
 - report-agent 변경점: ① 출력을 S3로(현재 `/out` 로컬 마운트) ② 대시보드가 트리거(HTTP/큐) ③ engagement 메타를 대시보드에서 주입(그래서 override 코드 불필요). 통합 단계에서 구현.
+
+## 2026-11-30 — 상무님 피드백: 체크리스트 기반 취약점 코드·분류
+
+**무엇을:**
+- `checklist.py` — 국문 공식 체크리스트(웹 34 / 모바일 14(모바일은 목차 기준: MOB.410 URI Scheme 검증 미흡, MOB.500 없음), WEB.620 LDAP·WEB.630 SSI 포함)를 단일 기준으로. 항목별 MITRE/CWE/OWASP 결정론 매핑.
+- `synthesize/classify.py` — LLM이 취약점마다 **대분류+세부 항목**을 판정(근거 1줄). 카탈로그 밖 코드는 1회 재질의, 그래도 안 맞거나 NONE이면 **버리지 않고 "체크리스트 외 (참고)"로 맨 뒤**. 이후 체크리스트 순서→위험도로 정렬, 코드 `<프로젝트코드>-NN` 재번호(ARTEX 제거, 기본 `WEB`), 공격경로·커버리지·요약 서술의 코드 참조 모두 치환.
+- 제목 = 체크리스트 항목명, 5장 "체크리스트" 칸 = `WEB.300 취약한 인증 및 권한 > WEB.350 Cross Site Script`.
+- ARTEX refine(공격경로 생성 전)·PentAGI synthesize 후 둘 다 적용. `--artex-direct`(LLM 없음)만 키워드 추정(항목 단위)으로 대체.
+- `scripts/make_ko_template.py` — 국문 템플릿 표4·5를 카탈로그에서 행 단위 재생성(웹은 위험도 열 없음, 분류 셀 병합, 웹 도입문 공식 문안, 모바일 각주).
+
+**검증:** 테스트 그린(classify 4 신규 포함). task9 실데이터(gpt-5.4-mini) 14건 → 13건 항목 판정, SameSite 미설정 1건 참고. Word PDF로 2.1 표·5장 확인.
+- 추가(같은 날): 표4·5 테두리 이중→단일 실선, 분류 그룹 행 keepNext(병합 라벨 페이지 분할 방지). 분류 규칙 "영향이 아니라 기법으로"(로그인 우회 SQLi → WEB.610) — 동일 건이 WEB.330/610으로 흔들리던 것 해소.
+- ARTEX 배포(2026-11-30, 사용자 지시): 백업 `~/report-agent.prev-20261130` + 이미지 `report-agent:artex-prev-20261130`. ARTEX llm_profiles #2가 `openai-responses` 포맷(gpt-5.4-mini)으로 바뀌어 허용 추가. ARTEX DB가 재구성되어 옛 task 9(VWFS)는 없음 — 현재 task 3/11/13~16 각 1건. PentAGI 서버는 미배포(사용자: ARTEX 먼저).
+
+## 2026-11-30 — 증거 스크린샷 기능: 운영 방식 확정 (구현 착수)
+
+**결정(사용자 확정):** 보고서 에이전트 가동 시 대상 사이트 재접속 허용(INTEGRATION.md의 "사후 재방문 금지" 원칙을 이 단계에 한해 변경), 로그인 필요 페이지는 주어진 점검용 계정으로.
+
+**도구:** Playwright(Python) + headless Chromium. 서버는 `mcr.microsoft.com/playwright/python` 기반 별도 이미지(약 1.5GB, 1회성 디스크 비용). 기존 `report-agent:artex`와 분리.
+
+**용량:**
+- 전체 페이지가 아닌 뷰포트(1280×800) 또는 해당 요소 주변만 촬영.
+- 폭 1200px 초과 시 축소(보고서 그림 폭 15cm 기준 충분), 라이브 화면은 JPEG 품질 75(장당 ~80–150KB). 요청/응답 증빙 카드는 글자 선명도를 위해 PNG(~50KB).
+- 상한: 취약점당 2장, 보고서 전체 40장 → 이미지 합계 ~4–6MB, docx 10MB 안쪽.
+
+**첨부 후 삭제:** 이미지는 컨테이너 임시 폴더(`/tmp/shots`)에만 생성 → docx 임베드 후 컨테이너 종료와 함께 소멸. 서버 `out/`에는 docx·json만. 원본 보관은 `--keep-shots` 옵션일 때만(기본 꺼짐).
+
+**부하:**
+- 브라우저 1개·로그인 1회·세션 재사용, 순차 촬영 + 요청 간 0.5–1초 대기(점검 대상 부하도 최소화).
+- 컨테이너 `--memory 1.5g`, 장당 20초·캡처 단계 전체 5분 타임아웃 → 초과분은 증빙 카드로 대체.
+- Chromium은 보고서 생성 컨테이너 안에서만 기동·종료. ARTEX 본체 무영향. (ARTEX EC2: 2 vCPU / 7.8GB, 여유 ~7GB, 디스크 49GB 여유)
+
+**실패 시:** 로그인 차단·세션 만료·타임아웃이면 ARTEX가 저장한 요청/응답으로 오프라인 증빙 카드 생성(대상 재접속 없음) → 증빙 없는 취약점 0.
+
+**안전장치:** 범위(scope) 호스트만 최상위 접속, 로그인 외에는 GET/HEAD만(폼 제출·상태 변경 요청 차단), 계정 정보는 채팅/저장소가 아닌 서버의 별도 파일로 전달.
+
+## 2026-11-30 — 증거 스크린샷 구현 (capture/) + ARTEX 배포
+
+**구성:**
+- `capture/plan.py` — LLM이 취약점별 촬영 계획(열 페이지, 빨간 박스 칠 필드·문구, 카드로 만들 PoC와 강조 문자열) 제안 → 검증: URL은 finding 안에 실제로 있고 scope 호스트여야, 강조 문자열은 PoC 원문의 부분문자열이어야. 실패 항목은 결정론 기본 계획(finding.url·parameter·첫 PoC·페이로드 패턴).
+- `capture/browser.py` — Chromium 1개 세션. 안전장치: scope 밖 최상위 이동 차단, 로그인 제출 외 GET/HEAD만(자동 제출 폼 등 차단), **리다이렉트도 hop마다 Location 검사**(Playwright route는 리다이렉트를 안 거쳐서 직접 fetch(max_redirects=0)→검사→fulfill), 최종 URL scope 재확인. 점검용 계정 로그인(아이디 칸 자동 탐지 또는 셀렉터 지정). 라이브 화면은 여백 트림+회색 테두리, ≤1200px, JPEG q75. 요청·응답 카드는 로컬 렌더(네트워크 없음), 팔레트 PNG.
+- `capture/__init__.py` — 취약점당 2장(라이브+카드)/보고서 40장/5분 상한, 카드로 만든 PoC 텍스트 중복 제거(참조 id는 캡션 유지). 임시 폴더는 렌더 후 cli가 삭제(`--keep-shots`일 때만 보관).
+- cli `--capture --capture-auth <json> --keep-shots <dir>`, `scripts/artex-report.sh ... --capture`(+`CAPTURE_AUTH=` 계정 파일 ro 마운트, `--memory 1.5g`).
+- `Dockerfile.capture` — python-slim + headless Chromium shell + 한글 폰트 = 1.53GB. (공식 mcr playwright 이미지는 3 브라우저 포함 3.9GB라 폐기·삭제)
+
+**검증:** 로컬 가짜 lab(127.0.0.1)으로 로그인·보호 페이지·자동 POST 차단·scope 밖 리다이렉트 0 hit 확인(`capture/test_capture.py`). ARTEX task 16 실대상: 라이브 1 + 카드 1 = 43KB, 3초, 서버 /tmp 잔여 0.
+
+**남은 것:** 점검용 계정 파일 받아서 로그인 필요 페이지 검증. PentAGI 배포는 이후.
+
+## 2026-11-30 — 표지 상단 여백·증거 텍스트 정리 (사용자 피드백)
+
+- **표지·2쪽 배경 이미지 상단 흰 띠:** 템플릿의 전면 이미지 그룹이 단락 기준 −상단여백(−1080135 EMU)으로 앵커돼 있어 단락 위치가 조금만 밀려도 이미지가 내려감 → `template_renderer._pin_full_page_images`가 페이지 높이 95% 이상 앵커 이미지를 "페이지 기준 0"으로 고정.
+- **지저분한 증거 텍스트:** 출처는 ARTEX activity 테이블의 Bash tool_use/tool_result(curl 명령과 HTTP 응답 전체). `ingest/artex.tidy_output`으로 HTTP 상태·헤더는 유지하고 HTML은 `<head>`·script·style·meta/link·주석·골격 태그 제거, 들여쓰기·연속 빈 줄 정리, 줄 수 상한 후 "… (N줄 생략)". `tidy_command`는 `cd <작업폴더> &&` 접두어 제거.
+- 점검 계정 로그인 검증은 사용자 지시로 보류(on hold).

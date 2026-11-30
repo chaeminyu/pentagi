@@ -33,6 +33,40 @@ def _attach_evidence(bundle, doc):
           f"(from {evdir})", file=sys.stderr)
 
 
+_CLIENT = None
+
+
+def _llm_client():
+    """LLM client: ARTEX's own profile when ARTEX_LLM_PROFILE is set (read-only lookup,
+    key never copied anywhere), else the env-configured default. Built once."""
+    global _CLIENT
+    if _CLIENT is None:
+        from llm import default_client
+        if os.getenv("ARTEX_LLM_PROFILE") and not os.getenv("LLM_API_KEY"):
+            from ingest import artex
+            from llm import OpenAICompatClient
+            cfg = artex.llm_profile(int(os.environ["ARTEX_LLM_PROFILE"]))
+            print(f"[artex] LLM: ARTEX profile #{os.environ['ARTEX_LLM_PROFILE']} ({cfg['model']})",
+                  file=sys.stderr)
+            _CLIENT = OpenAICompatClient(**cfg)
+        else:
+            _CLIENT = default_client()
+    return _CLIENT
+
+
+def _capture(args, data):
+    """Evidence screenshots into a temp dir (deleted after rendering by main)."""
+    from capture import capture_findings, load_auth
+    client = None
+    if not args.artex_direct and args.input is None:
+        try:
+            client = _llm_client()
+        except Exception as e:  # no LLM -> deterministic capture plans
+            print(f"[capture] no LLM for planning ({type(e).__name__}); default plans", file=sys.stderr)
+    return capture_findings(data, client, auth=load_auth(args.capture_auth), lang=args.lang,
+                            log=lambda m: print(m, file=sys.stderr))
+
+
 def _validate(data):
     try:
         import jsonschema
@@ -89,19 +123,11 @@ def _load_findings(args):
         _write_findings(args, doc)
         return doc
 
-    from llm import default_client
     if is_artex:
         # small validated LLM calls on top of the deterministic mapping (synthesize/artex_refine.py)
         from ingest import artex
         from synthesize.artex_refine import refine
-        client = default_client()
-        if os.getenv("ARTEX_LLM_PROFILE") and not os.getenv("LLM_API_KEY"):
-            # reuse ARTEX's own LLM profile (read-only lookup) — no key copied anywhere
-            from llm import OpenAICompatClient
-            cfg = artex.llm_profile(int(os.environ["ARTEX_LLM_PROFILE"]))
-            print(f"[artex] LLM: ARTEX profile #{os.environ['ARTEX_LLM_PROFILE']} ({cfg['model']})",
-                  file=sys.stderr)
-            client = OpenAICompatClient(**cfg)
+        client = _llm_client()
         doc = refine(bundle, client, lang=args.lang,
                      log=lambda m: print(m, file=sys.stderr))
         doc, added = artex.backfill(doc, bundle, args.lang)  # final safety net; normally a no-op
@@ -109,7 +135,12 @@ def _load_findings(args):
             print(f"[artex] uncovered ARTEX finding(s) backfilled: {added}", file=sys.stderr)
     else:
         from synthesize import synthesize
-        doc = synthesize(bundle, default_client(), lang=args.lang)
+        client = _llm_client()
+        doc = synthesize(bundle, client, lang=args.lang)
+        # checklist item per finding judged by the LLM; codes renumbered in checklist order
+        from synthesize.classify import classify_and_apply
+        doc = classify_and_apply(doc, client, args.lang, item_enrichment=False,
+                                 log=lambda m: print(m, file=sys.stderr))
         # assets and control-evidence are more reliable deterministically than from the LLM
         from assemble import extract_assets
         doc["assets"] = extract_assets(bundle)
@@ -147,16 +178,32 @@ def main(argv=None):
     ap.add_argument("--bundle-out", help="also save the normalized evidence bundle")
     ap.add_argument("--findings-out", help="also save the synthesized findings JSON")
     ap.add_argument("--no-validate", action="store_true")
+    ap.add_argument("--capture", action="store_true",
+                    help="take evidence screenshots of in-scope pages (Playwright) and embed them")
+    ap.add_argument("--capture-auth", help="JSON with the test account: login_url, username, password "
+                                           "[, username_field, password_field, submit, success_url_contains]")
+    ap.add_argument("--keep-shots", help="copy the screenshots to this dir (default: deleted after render)")
     args = ap.parse_args(argv)
 
     data = _load_findings(args)
-    if not args.no_validate:
-        _validate(data)
-
-    from render import render_report
-    out = render_report({k: v for k, v in data.items() if not k.startswith("_")}, args.output,
-                        lang=args.lang)
-    print(f"Report written: {out}")
+    shots = _capture(args, data) if args.capture else None
+    try:
+        if not args.no_validate:
+            _validate(data)
+        if shots and args.findings_out:
+            _write_findings(args, data)
+        from render import render_report
+        out = render_report({k: v for k, v in data.items() if not k.startswith("_")}, args.output,
+                            lang=args.lang)
+        print(f"Report written: {out}")
+    finally:
+        if shots:
+            import shutil
+            if args.keep_shots:
+                Path(args.keep_shots).mkdir(parents=True, exist_ok=True)
+                for f in Path(shots).iterdir():
+                    shutil.copy2(f, Path(args.keep_shots) / f.name)
+            shutil.rmtree(shots, ignore_errors=True)   # images live only inside the docx
 
 
 if __name__ == "__main__":

@@ -1,0 +1,3 @@
+# evidence screenshots (capture/). Version must match the base image tag in Dockerfile.capture.
+playwright==1.65.2
+Pillow>=10.0

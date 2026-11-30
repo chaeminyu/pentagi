@@ -127,6 +127,16 @@ def _attack_surface(doc, data, lang="ko"):
     _tcap(doc, lang, "cap.assets")
 
 
+def _checklist_cell(f, lang="ko"):
+    """'WEB.300 취약한 인증 및 권한 > WEB.350 Cross Site Script' (division > detailed item);
+    a finding outside the checklist shows its reference label."""
+    import checklist as CL
+    it = CL.item(f.get("checklist_code"))
+    if not it:
+        return f.get("division", "")
+    return f"{CL.division_label(it['division'], lang)} > {it['code']} {it[lang if lang == 'en' else 'ko']}"
+
+
 def _resolve_image(ev):
     """Local path of an evidence screenshot, or None. Only image-bearing evidence
     (type screenshot/figure) with an existing file. The PentAGI browser tool writes
@@ -156,7 +166,7 @@ def _finding_details(doc, findings, lang="ko"):
             (L(lang, "kv.status"), f.get("status", "")),
             (L(lang, "kv.service"), f.get("service", "")),
             (L(lang, "kv.risk"), risk_disp(lang, f.get("risk_level", ""))),
-            (L(lang, "kv.checklist"), f"{f.get('checklist_code','')}  {f.get('division','')}".strip()),
+            (L(lang, "kv.checklist"), _checklist_cell(f, lang)),
             (L(lang, "kv.menu"), f.get("menu", "")),
             (L(lang, "kv.url"), f.get("url", "")),
             (L(lang, "kv.parameter"), f.get("parameter", "")),

@@ -23,6 +23,8 @@ import re
 from datetime import datetime, timedelta
 from pathlib import Path
 
+import checklist as CL
+
 HERE = Path(__file__).resolve().parent.parent
 _EXPORT_SQL = HERE / "scripts" / "artex_export.sql"
 
@@ -41,36 +43,31 @@ TERMINAL_TOOLS = frozenset({"Bash"})
 # ARTEX severity -> KPMG risk level (the KPMG scale has no Critical).
 RISK_MAP = {"critical": "High", "high": "High", "medium": "Medium", "low": "Low", "info": "Info", "": "Info"}
 
-# vulnclass keyword -> (KPMG division, MITRE, CWE, OWASP 2021). First match wins.
+# vulnclass keyword -> checklist item. Used ONLY in the no-LLM direct mode; with an LLM
+# the item is judged by synthesize/classify.py. First match wins.
 _CLASS_MAP = [
-    (("session", "fixation", "cookie", "samesite"),
-     ("WEB400", "TA0006", "Credential Access", "T1539", "Steal Web Session Cookie", "CWE-384", "A07:2021")),
-    (("sql", "xxe", "xpath", "injection", "command"),
-     ("WEB600", "TA0001", "Initial Access", "T1190", "Exploit Public-Facing Application", "CWE-89", "A03:2021")),
-    (("upload", "ssrf", "lfi", "rfi", "rce", "remote"),
-     ("WEB500", "TA0001", "Initial Access", "T1190", "Exploit Public-Facing Application", "CWE-434", "A10:2021")),
-    (("enumeration",),
-     ("WEB100", "TA0043", "Reconnaissance", "T1589", "Gather Victim Identity Information", "CWE-204", "A07:2021")),
-    (("authentication bypass", "auth bypass", "password"),
-     ("WEB300", "TA0001", "Initial Access", "T1190", "Exploit Public-Facing Application", "CWE-306", "A07:2021")),
-    (("brute",),
-     ("WEB300", "TA0006", "Credential Access", "T1110", "Brute Force", "CWE-307", "A07:2021")),
-    (("access control", "idor", "direct object", "privilege", "csrf", "xss"),
-     ("WEB300", "TA0001", "Initial Access", "T1190", "Exploit Public-Facing Application", "CWE-284", "A01:2021")),
-    (("traversal", "listing", "cleartext", "sensitive"),
-     ("WEB200", "TA0009", "Collection", "T1213", "Data from Information Repositories", "CWE-200", "A02:2021")),
-    (("redirect", "forward"),
-     ("WEB700", "TA0001", "Initial Access", "T1566.002", "Phishing: Spearphishing Link", "CWE-601", "A01:2021")),
-    (("disclosure", "header", "misconfiguration", "error", "information"),
-     ("WEB100", "TA0043", "Reconnaissance", "T1592", "Gather Victim Host Information", "CWE-200", "A05:2021")),
+    (("fixation",), "WEB.440"),
+    (("expir", "logout", "timeout"), "WEB.430"),
+    (("cookie", "session"), "WEB.410"),
+    (("xxe",), "WEB.650"), (("xpath",), "WEB.640"), (("ldap",), "WEB.620"), (("ssi",), "WEB.630"),
+    (("sql",), "WEB.610"), (("command", "rce", "remote code"), "WEB.510"),
+    (("upload",), "WEB.530"), (("ssrf",), "WEB.540"), (("lfi", "rfi", "file inclusion"), "WEB.520"),
+    (("enumeration", "login fail"), "WEB.120"),
+    (("authentication bypass", "auth bypass", "unauthenticated", "missing auth"), "WEB.330"),
+    (("password", "default cred", "weak cred"), "WEB.310"),
+    (("brute", "rate limit"), "WEB.320"),
+    (("idor", "direct object", "privilege", "authoriz", "access control"), "WEB.340"),
+    (("csrf",), "WEB.360"), (("xss", "cross site script", "cross-site script"), "WEB.350"),
+    (("admin",), "WEB.370"),
+    (("traversal", "download"), "WEB.230"), (("listing",), "WEB.240"),
+    (("cleartext", "plaintext", "http "), "WEB.210"), (("sensitive",), "WEB.220"),
+    (("source", "config", ".git", "backup"), "WEB.250"),
+    (("redirect", "forward"), "WEB.710"),
+    (("error", "stack trace", "exception"), "WEB.140"),
+    (("version", "banner", "fingerprint", "header"), "WEB.160"),
+    (("comment",), "WEB.130"), (("default page",), "WEB.150"),
+    (("disclosure", "misconfiguration", "information", "exposure"), "WEB.110"),
 ]
-_DIVISION_NAME = {
-    "ko": {"WEB100": "정보 노출", "WEB200": "민감정보 노출", "WEB300": "접근통제 미흡",
-           "WEB400": "세션 관리", "WEB500": "원격 명령 실행", "WEB600": "인젝션", "WEB700": "기타"},
-    "en": {"WEB100": "Data Exposure", "WEB200": "Sensitive Data Exposure",
-           "WEB300": "Broken Access Control", "WEB400": "Session Management",
-           "WEB500": "Remote Control Execution", "WEB600": "Injection", "WEB700": "Etc."},
-}
 
 # Category-level standard guidance, used ONLY when ARTEX left the finding's
 # detailed report empty (direct mode). Labelled as standard guidance in the doc.
@@ -109,6 +106,11 @@ _STD_GUIDE = {
     },
 }
 _STD_LABEL = {"ko": "[표준 권고] ", "en": "[Standard guidance] "}
+
+
+def _guide(lang, key):
+    g = _STD_GUIDE.get(lang, _STD_GUIDE["ko"])
+    return g.get(key) or g["WEB700"]
 
 _URL = re.compile(r"https?://[^\s`'\"<>)\]]+")
 _STEP = re.compile(r"step_id[:\s=]*?(\d+)")
@@ -152,8 +154,9 @@ def llm_profile(profile_id: int) -> dict:
     if not row:
         raise RuntimeError(f"ARTEX llm_profiles id={profile_id} not found")
     fmt, base_url, model, api_key = row
-    if fmt != "openai":
-        raise RuntimeError(f"ARTEX profile {profile_id} is format={fmt!r}; only 'openai' is supported")
+    # "openai-responses" = same OpenAI key/model; we call it via chat completions
+    if fmt not in ("openai", "openai-responses"):
+        raise RuntimeError(f"ARTEX profile {profile_id} is format={fmt!r}; only OpenAI formats are supported")
     return {"base_url": base_url or "https://api.openai.com/v1", "api_key": api_key or "",
             "model": os.getenv("LLM_MODEL") or model,
             "temperature": float(os.getenv("LLM_TEMPERATURE", "0.2"))}
@@ -357,12 +360,13 @@ def build_bundle_from_export(path: str) -> dict:
 # ---- deterministic findings doc (no LLM) ---------------------------------
 
 def classify(vulnclass: str, name: str = ""):
+    """Keyword guess of the checklist item (direct mode only). None = no match."""
     hay = f"{vulnclass} {name}".lower()
-    for keys, val in _CLASS_MAP:
+    for keys, item in _CLASS_MAP:
         # word-start match: "rce" must not hit "brute fo-rce", "header" still hits "headers"
         if any(re.search(r"\b" + re.escape(k), hay) for k in keys):
-            return val
-    return ("WEB700", "TA0001", "Initial Access", "T1190", "Exploit Public-Facing Application", "", "")
+            return item
+    return None
 
 
 def _md_sections(md: str) -> dict:
@@ -453,7 +457,7 @@ def engagement(bundle, lang="ko"):
     client = os.getenv("REPORT_CLIENT") or t.get("company") or title.split(" ")[0]
     eng = {
         "client": client,
-        "project_code": os.getenv("REPORT_PROJECT_CODE") or "ARTEX-WEB",
+        "project_code": os.getenv("REPORT_PROJECT_CODE") or "WEB",
         "project_title": title,
         "language": "Korean" if lang == "ko" else "English",
         "flow_ids": [bundle["flow_id"]] if bundle.get("flow_id") else [],
@@ -472,9 +476,55 @@ def engagement(bundle, lang="ko"):
     return eng
 
 
+_CD_PREFIX = re.compile(r"^\s*cd\s+\S+\s*&&\s*")
+_HTML_NOISE = re.compile(r"^\s*<(?:meta|link|script|/script|style|/style|!--)[^>]*>.*$", re.I)
+
+
+def tidy_command(cmd):
+    """'cd /app/data/tasks/16/i111 && curl ...' -> 'curl ...' (worker dir is noise)."""
+    return _CD_PREFIX.sub("", (cmd or "").strip())
+
+
+def tidy_output(text, max_lines=25, max_chars=1500, lang="ko"):
+    """Terminal output for the report: HTTP status/headers kept, an HTML body reduced
+    to its visible lines (no <head>, scripts, styles, meta/link tags), indentation and
+    blank-line runs removed, then capped with an 'N lines omitted' note."""
+    text = (text or "").replace("\r\n", "\n").replace("\r", "\n")
+    if re.search(r"<!doctype html|<html", text, re.I):
+        text = re.sub(r"<head\b.*?</head>", "", text, flags=re.I | re.S)
+        text = re.sub(r"<(script|style)\b.*?</\1>", "", text, flags=re.I | re.S)
+    lines, blank = [], False
+    for ln in text.split("\n"):
+        ln = ln.rstrip()
+        if _HTML_NOISE.match(ln) or re.fullmatch(r"\s*<(?:!doctype html|/?html|/?head|/?body)[^>]*>\s*", ln, re.I):
+            continue
+        ln = ln.strip() if ln.lstrip().startswith("<") else ln
+        if not ln:
+            if not blank and lines:
+                lines.append("")
+            blank = True
+            continue
+        blank = False
+        lines.append(ln)
+    while lines and not lines[-1]:
+        lines.pop()
+    out, size = [], 0
+    for ln in lines:
+        if len(out) >= max_lines or size + len(ln) > max_chars:
+            break
+        out.append(ln)
+        size += len(ln) + 1
+    if len(out) < len(lines):
+        rest = len(lines) - len(out)
+        out.append(f"… ({rest}줄 생략)" if lang == "ko" else f"… ({rest} lines omitted)")
+    return "\n".join(out)
+
+
 def map_finding(f, bundle, code, asset_map, lang="ko"):
     """One ARTEX finding -> one schema finding (deterministic)."""
-    div, tac, tac_n, tech, tech_n, cwe, owasp = classify(f["vulnclass"], f["name"])
+    item = CL.item(classify(f["vulnclass"], f["name"]))  # provisional; LLM re-judges (classify.py)
+    guide = (item["division"].replace(".", "") if item else "WEB700")
+    mitre, enr = CL.enrichment(item["code"]) if item else (None, {})
     secs = _md_sections(f["report"])
     urls = _URL.findall(f"{f['summary']}\n{f['evidence']}\n{f['report']}")
     scope = {a.get("domain") for a in bundle.get("artex", {}).get("assets", []) if a.get("domain")}
@@ -484,15 +534,15 @@ def map_finding(f, bundle, code, asset_map, lang="ko"):
     by_id = {t["stdin_id"]: t for t in bundle.get("terminal", [])}
 
     poc = {"type": "termlog", "caption": "ARTEX PoC" if lang != "ko" else "ARTEX 검증 PoC",
-           "excerpt": f["evidence"][:2000]}
+           "excerpt": tidy_output(f["evidence"], max_lines=40, max_chars=2000, lang=lang)}
     if f["evidence_refs"]:
         poc["db_ref_id"] = f["evidence_refs"][0]
     evidence = [poc]
     for ref in f["evidence_refs"][1:]:
         t = by_id.get(ref)
         if t:
-            evidence.append({"type": "termlog", "db_ref_id": ref, "caption": t["command"][:160],
-                             "excerpt": t["output"][:1200]})
+            evidence.append({"type": "termlog", "db_ref_id": ref, "caption": tidy_command(t["command"])[:160],
+                             "excerpt": tidy_output(t["output"], lang=lang)})
     for tr in f.get("traffic", []):
         evidence.append({"type": "packet", "caption": f"{tr.get('method')} {tr.get('url')} -> {tr.get('status')}",
                          "excerpt": f"{tr.get('req_head', '')}\n\n{tr.get('resp_head', '')}"[:1500]})
@@ -509,24 +559,24 @@ def map_finding(f, bundle, code, asset_map, lang="ko"):
              if a.get("id") in (f.get("asset_ids") or []) and a.get("domain")),
             (bundle.get("flow") or {}).get("title", "")),
         "type": "Web",
-        "checklist_code": div,
-        "division": f"{div} {_DIVISION_NAME.get(lang, _DIVISION_NAME['ko'])[div]}",
+        "checklist_code": item["code"] if item else "",
+        "division": CL.division_label(item["division"], lang) if item
+            else CL.OUT_OF_CHECKLIST.get(lang, CL.OUT_OF_CHECKLIST["ko"]),
         "risk_level": RISK_MAP.get(sev, "Info"),
         "status": f["summary"],
         "description": sev_note + (_pick(secs, "개요", "Overview", "Summary") or f["summary"]),
         "business_impact": _pick(secs, "영향", "Impact")
-            or _STD_LABEL.get(lang, "") + _STD_GUIDE.get(lang, _STD_GUIDE["ko"])[div][0],
+            or _STD_LABEL.get(lang, "") + _guide(lang, guide)[0],
         "solution": _pick(secs, "수정 권고", "권고", "대응", "Remediation", "Recommendation")
-            or _STD_LABEL.get(lang, "") + _STD_GUIDE.get(lang, _STD_GUIDE["ko"])[div][1],
+            or _STD_LABEL.get(lang, "") + _guide(lang, guide)[1],
         "evidence": evidence,
-        "mitre": {"tactic_id": tac, "tactic_name": tac_n, "technique_id": tech, "technique_name": tech_n},
+        "mitre": mitre,
     }
     if url:
         out["url"] = url
     aff = sorted({asset_map[a] for a in f.get("asset_ids", []) if a in asset_map})
     if aff:
         out["affected_assets"] = aff
-    enr = {k: v for k, v in (("cwe", cwe), ("owasp", owasp)) if v}
     if enr:
         out["enrichment"] = enr
     return {k: v for k, v in out.items() if v not in ("", None, [])}
@@ -539,9 +589,14 @@ def direct_doc(bundle, lang="ko") -> dict:
     fs = sorted(bundle.get("artex_findings", []), key=lambda f: (order.get(f["severity"], 4), f["id"]))
     findings = [map_finding(f, bundle, f"{eng['project_code']}-{i:02d}", asset_map, lang)
                 for i, f in enumerate(fs, 1)]
-    return {"schema_version": "1.0", "engagement": eng, "assets": assets, "findings": findings,
-            "_meta": {"mode": "artex-direct",
-                      "artex_coverage": {fd["code"]: [f["id"]] for fd, f in zip(findings, fs)}}}
+    doc = {"schema_version": "1.0", "engagement": eng, "assets": assets, "findings": findings,
+           "_meta": {"mode": "artex-direct",
+                     "artex_coverage": {fd["code"]: [f["id"]] for fd, f in zip(findings, fs)}}}
+    # no LLM here: the keyword guess stands in for the checklist judgement
+    from synthesize import classify as C
+    decisions = {i: ((CL.item(fd["checklist_code"])["division"], fd["checklist_code"], "keyword")
+                     if CL.item(fd.get("checklist_code")) else None) for i, fd in enumerate(findings)}
+    return C.apply(doc, decisions, lang, log=lambda m: None)
 
 
 def backfill(doc, bundle, lang="ko"):

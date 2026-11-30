@@ -8,6 +8,11 @@
 #   ./artex-report.sh 9 --artex-direct        # no LLM, 1:1 mapping
 #   ./artex-report.sh 9 --lang en
 #   REPORT_CLIENT="ACME" ./artex-report.sh 9
+#   CAPTURE_AUTH=~/secrets/lab.json ./artex-report.sh 16 --capture   # + evidence screenshots
+#
+# --capture uses the Playwright image (REPORT_CAPTURE_IMAGE, report-agent:artex-capture),
+# caps the container at 1.5 GB RAM, and mounts CAPTURE_AUTH (test-account JSON) read-only.
+# Screenshots exist only inside the container and the docx; add --keep-shots /out/shots to keep them.
 #
 # env: ARTEX_DIR (~/artex-global), ARTEX_NETWORK (artex-global_default),
 #      ARTEX_LLM_PROFILE (2 = ARTEX's OpenAI profile), REPORT_IMAGE (report-agent:artex)
@@ -27,7 +32,21 @@ PGD="$(envval POSTGRES_DB)";   PGD="${PGD:-artex}"
 PGP="$(envval POSTGRES_PASSWORD)"; PGP="${PGP:-artex}"
 
 STAMP="$(date +%Y%m%d_%H%M%S)"
-MODE=llm; for a in "$@"; do [ "$a" = "--artex-direct" ] && MODE=direct; done
+MODE=llm; CAP=0
+for a in "$@"; do
+  [ "$a" = "--artex-direct" ] && MODE=direct
+  [ "$a" = "--capture" ] && CAP=1
+done
+EXTRA=()
+if [ "$CAP" = 1 ]; then
+  IMAGE="${REPORT_CAPTURE_IMAGE:-report-agent:artex-capture}"
+  EXTRA+=(--memory 1.5g --shm-size 256m)
+  if [ -n "${CAPTURE_AUTH:-}" ]; then
+    [ -r "$CAPTURE_AUTH" ] || { echo "CAPTURE_AUTH not readable: $CAPTURE_AUTH" >&2; exit 1; }
+    EXTRA+=(-v "$(readlink -f "$CAPTURE_AUTH"):/run/capture-auth.json:ro")
+    set -- "$@" --capture-auth /run/capture-auth.json
+  fi
+fi
 NAME="artex_task${TASK_ID}_${STAMP}_${MODE}"
 TPL=(); [ -d "$ROOT/templates" ] && TPL=(-v "$ROOT/templates:/app/templates:ro")
 
@@ -36,7 +55,7 @@ $DOCKER run --rm --network "$NETWORK" --user "$(id -u):$(id -g)" \
   -e ARTEX_PGUSER="$PGU" -e ARTEX_PGPASSWORD="$PGP" -e ARTEX_PGDATABASE="$PGD" \
   -e ARTEX_LLM_PROFILE="${ARTEX_LLM_PROFILE:-2}" \
   -e REPORT_CLIENT="${REPORT_CLIENT:-}" -e REPORT_PROJECT_CODE="${REPORT_PROJECT_CODE:-}" \
-  -v "$OUT_DIR:/out" "${TPL[@]}" \
+  -v "$OUT_DIR:/out" "${TPL[@]}" "${EXTRA[@]}" \
   "$IMAGE" --artex-task "$TASK_ID" \
   --output "/out/$NAME.docx" --findings-out "/out/$NAME.json" "$@"
 echo "report: $OUT_DIR/$NAME.docx"

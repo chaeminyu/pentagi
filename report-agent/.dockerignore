@@ -18,3 +18,5 @@ heads.txt
 ensecs.txt
 fmt_scan.txt
 .env
+report-agent.tar
+*.tar

@@ -21,13 +21,13 @@ _RISK = {
 # KPMG 웹 점검 체크리스트 (2.1). 기법 약어(XSS/SQLi 등)는 공용이라 보존.
 _CHECKLIST = {
     "ko": [
-        ["WEB100", "정보 노출", "불필요 파일/페이지, 안전하지 않은 로그인 메시지, 오류 처리", "Low"],
-        ["WEB200", "민감정보 노출", "평문 전송/노출, 디렉터리 트래버설/리스팅", "High"],
-        ["WEB300", "접근통제 미흡", "추측 가능 계정, 무차별 대입, IDOR, XSS, CSRF, FLAC 누락", "High"],
-        ["WEB400", "세션 관리", "쿠키 변조, 세션 추측/고정, 세션 만료", "High"],
-        ["WEB500", "원격 명령 실행", "LFI/RFI, 무제한 업로드, SSRF, 버퍼 오버플로", "High"],
-        ["WEB600", "인젝션", "SQL / XPath / XXE 인젝션", "High"],
-        ["WEB700", "기타", "검증되지 않은 리다이렉트·포워드", "Medium"],
+        ["WEB.100", "단순 정보 노출", "불필요 파일/페이지, 로그인 실패 메시지, 주석·에러 메시지, Default Page, 서버 버전 정보", "Low"],
+        ["WEB.200", "중요 정보 노출", "평문 전송/노출, 파일 다운로드, 디렉터리 리스팅, 소스코드·설정파일 노출", "High"],
+        ["WEB.300", "취약한 인증 및 권한", "추측 가능 계정, Brute-Force, 불충분한 인증/인가, XSS, CSRF, 관리 페이지 접근 제어", "High"],
+        ["WEB.400", "불충분한 세션관리", "쿠키 변조, 세션 예측/만료/고정", "High"],
+        ["WEB.500", "명령 실행", "Command Injection, LFI/RFI, 파일 업로드, SSRF, Buffer Overflow, Format String Bug", "High"],
+        ["WEB.600", "Injection", "SQL / LDAP / SSI / XPath / XXE Injection", "High"],
+        ["WEB.700", "기타", "검증되지 않은 Redirect/Forward", "Medium"],
     ],
     "en": [
         ["WEB100", "Data Exposure", "Unnecessary File/Page, Insecure Login Message, Error Handling", "Low"],

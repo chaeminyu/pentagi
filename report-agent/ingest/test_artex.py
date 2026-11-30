@@ -88,10 +88,13 @@ def test_direct_doc_is_schema_valid():
                         .read_text(encoding="utf-8"))
     doc = artex.direct_doc(artex.normalize(_raw()), "ko")
     jsonschema.validate({k: v for k, v in doc.items() if not k.startswith("_")}, schema)
-    f1, f2 = doc["findings"]
-    assert f1["risk_level"] == "High" and f1["checklist_code"] == "WEB400"
-    assert "세션 재발급" in f1["solution"] and f1["affected_assets"] == ["A1"]
-    assert f2["solution"].startswith("[표준 권고]")  # empty ARTEX report -> labelled guidance
+    leak, fix = doc["findings"]                     # checklist order: WEB.140 before WEB.440
+    assert [leak["code"], fix["code"]] == ["WEB-01", "WEB-02"]   # no "ARTEX" in the code
+    assert fix["risk_level"] == "High" and fix["checklist_code"] == "WEB.440"
+    assert fix["title"] == "세션 고정" and fix["division"] == "WEB.400 불충분한 세션관리"
+    assert leak["checklist_code"] == "WEB.140" and leak["title"] == "에러 메시지 노출"
+    assert "세션 재발급" in fix["solution"] and fix["affected_assets"] == ["A1"]
+    assert leak["solution"].startswith("[표준 권고]")  # empty ARTEX report -> labelled guidance
     assert doc["assets"][0]["notes"].endswith("endpoints: 1")
 
 
@@ -125,14 +128,18 @@ def _refine_client(groups_reply):
     def reply(system, user):
         if system.startswith("You deduplicate"):
             return groups_reply
+        if system.startswith("You are a senior penetration tester filing"):
+            return json.dumps({"results": [{"key": "0", "division": "WEB.400", "item": "WEB.440",
+                                            "reason": "session id not renewed at login"},
+                                           {"key": "1", "division": "WEB.100", "item": "WEB.140"}]})
         if system.startswith("You are a senior KPMG"):
             return json.dumps({"title": "통합 제목", "status": "상태", "description": "설명",
                                "business_impact": "영향", "solution": "조치"})
         return json.dumps({"narrative": "요약", "attack_paths": [{
             "name": "경로", "steps": [
-                {"finding_ref": "ARTEX-WEB-01", "mitre": {"tactic_id": "TA0006", "technique_id": "T1539"}},
+                {"finding_ref": "WEB-01", "mitre": {"tactic_id": "TA0006", "technique_id": "T1539"}},
                 {"finding_ref": "NOPE-99"},                                   # unknown code -> dropped
-                {"finding_ref": "ARTEX-WEB-01", "mitre": {"tactic_id": "bad", "technique_id": "T1"}}]}]})
+                {"finding_ref": "WEB-01", "mitre": {"tactic_id": "bad", "technique_id": "T1"}}]}]})
     return MockLLM(reply)
 
 
@@ -142,9 +149,11 @@ def test_refine_merges_and_validates():
     doc = refine(b, _refine_client('{"groups": [[1, 2]]}'), "ko", log=lambda m: None)
     assert len(doc["findings"]) == 1
     f = doc["findings"][0]
-    assert f["code"] == "ARTEX-WEB-01" and f["risk_level"] == "High" and f["title"] == "통합 제목"
-    assert f["checklist_code"] == "WEB400"            # taxonomy stays deterministic
-    assert doc["_meta"]["artex_coverage"] == {"ARTEX-WEB-01": [1, 2]}
+    assert f["code"] == "WEB-01" and f["risk_level"] == "High"
+    assert f["checklist_code"] == "WEB.440" and f["title"] == "세션 고정"   # LLM-judged item name
+    assert f["status"] == "상태"                                         # LLM-written text kept
+    assert f["mitre"]["technique_id"] == "T1539"                         # follows the item
+    assert doc["_meta"]["artex_coverage"] == {"WEB-01": [1, 2]}
     steps = doc["attack_paths"][0]["steps"]
     assert [s["order"] for s in steps] == [1, 2] and "mitre" not in steps[1]
     assert doc["executive_summary"]["narrative"] == "요약"
@@ -173,6 +182,20 @@ def test_refine_rejects_bad_grouping():
     b = artex.normalize(_raw())
     doc = refine(b, _refine_client('{"groups": [[1]]}'), "ko", log=lambda m: None)  # id 2 missing
     assert len(doc["findings"]) == 2
+
+
+def test_tidy_output_http_html():
+    raw = ("HTTP/1.1 200 OK\r\nContent-Type: text/html\r\n\r\n<!DOCTYPE html>\n<html>\n<head>\n"
+           "  <meta charset=\"utf-8\">\n  <title>x</title>\n  <script>var a=1;</script>\n</head>\n"
+           "<body>\n\n\n    <h1>Login</h1>\n    <form action=\"/login\">\n</body>\n</html>\n")
+    out = artex.tidy_output(raw)
+    assert out.splitlines()[0] == "HTTP/1.1 200 OK"
+    assert "<h1>Login</h1>" in out and "<form action=\"/login\">" in out
+    assert "<meta" not in out and "<script" not in out and "<head" not in out and "<html" not in out
+    assert "\n\n\n" not in out
+    capped = artex.tidy_output("\n".join(f"line {i}" for i in range(100)), max_lines=10)
+    assert capped.splitlines()[-1] == "… (90줄 생략)"
+    assert artex.tidy_command("cd /app/data/tasks/16 && curl -s http://a/") == "curl -s http://a/"
 
 
 if __name__ == "__main__":

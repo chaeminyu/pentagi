@@ -38,8 +38,8 @@ RULES:
   present in the bundle (action id, terminal stdin id, agentlog id, or screenshot id),
   AND a concrete evidence[].excerpt (the command output or code snippet that shows it).
 - Fill description, business_impact, and solution with real detail (several sentences).
-- Use KPMG taxonomy for checklist_code/division (WEB100-700 / MOB100-540) and
-  risk_level in {High, Medium, Low, Info}.
+- risk_level in {High, Medium, Low, Info}. Leave checklist_code/division out: the
+  checklist item is judged in a separate, validated step downstream.
 - Map each finding to MITRE ATT&CK (tactic_id TA####, technique_id T####[.###]).
 - Build attack_paths[] as MITRE ATT&CK kill-chains referencing finding codes. Do NOT
   build assets[] or control_evidence — those are added deterministically downstream.

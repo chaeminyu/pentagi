@@ -278,6 +278,11 @@ def refine(bundle, client, lang="ko", workers=4, log=print):
 
     doc = {"schema_version": "1.0", "engagement": eng, "assets": assets, "findings": findings,
            "_meta": {"mode": "artex-refine", "artex_coverage": coverage}}
+    # checklist item per finding (LLM), then codes renumbered in checklist order —
+    # before attack paths so the paths cite the final codes
+    from synthesize.classify import classify_and_apply
+    doc = classify_and_apply(doc, client, lang, log=log)
+    findings = doc["findings"]
     try:
         paths, narrative = attack_paths(client, findings, lang)
         if paths:

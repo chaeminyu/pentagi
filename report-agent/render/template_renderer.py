@@ -251,10 +251,31 @@ def _update_header(doc, eng, lang):
                     _set_para_text(p, head)
 
 
+_WP = "{http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing}"
+
+
+def _pin_full_page_images(doc):
+    """Full-page background art (cover, page 2) is anchored to a paragraph at minus the
+    top margin, so it starts below the page edge whenever that paragraph does not sit
+    exactly at the margin — a white strip at the top. Pin such images to the page."""
+    page_h = doc.sections[0].page_height
+    for a in doc.element.body.iter(_WP + "anchor"):
+        ext, pv = a.find(_WP + "extent"), a.find(_WP + "positionV")
+        if ext is None or pv is None or int(ext.get("cy", 0)) < 0.95 * page_h:
+            continue
+        pv.set("relativeFrom", "page")
+        for child in list(pv):
+            pv.remove(child)
+        off = OxmlElement("wp:posOffset")
+        off.text = "0"
+        pv.append(off)
+
+
 def render_from_template(data, output_path, lang="ko"):
     eng = data["engagement"]
     doc = Document(str(_template_path(lang)))
     body = doc.element.body
+    _pin_full_page_images(doc)
     _fill_cover(body, eng.get("client", ""), eng.get("project_title", ""),
                 date.today().strftime("%B %Y"))
     methodology_block = _extract_methodology(body)  # keep the template's section 2 verbatim
