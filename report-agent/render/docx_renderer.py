@@ -242,20 +242,20 @@ def _finding_details(doc, findings, lang="ko"):
 
 
 def _exploration_graph(doc, data, lang="ko"):
-    """ARTEX 'Exploration path' (item 7): the goal→intent→fact→finding graph as a
-    rendered diagram when the capture step produced one, else the Mermaid source as
-    editable text so the content is still in the report."""
+    """ARTEX 'Exploration path' (item 7): the goal→intent→fact→finding graph drawn as
+    NATIVE, editable Word shapes (rounded cards + arrow connectors). Falls back to the
+    Mermaid source as text only if the shape drawing fails."""
     graph = data.get("exploration_graph")
     if not graph or not graph.get("nodes"):
         return
     doc.add_heading(L(lang, "ap.graph"), level=2)
-    img = graph.get("image_path")
-    if img and os.path.isfile(img):
-        pic = doc.add_paragraph()
-        pic.alignment = WD_ALIGN_PARAGRAPH.CENTER
-        pic.add_run().add_picture(img, width=Cm(16))
-        _fcap(doc, lang, L(lang, "cap.graph"))
-        return
+    try:
+        from .shapes_graph import add_exploration_shapes
+        if add_exploration_shapes(doc, graph, lang):
+            _fcap(doc, lang, L(lang, "cap.graph"))
+            return
+    except Exception:
+        pass
     try:
         from synthesize.graph_mermaid import build
         src = build(graph, lang)

@@ -445,3 +445,12 @@ task 16(그림2가 단계별 PoC라 더 좋음) vs task 19(원시 HTTP 덤프) �
 - mermaid 생성: `synthesize/graph_mermaid.build(graph, lang)` — goal=stadium·intent=rect·fact=flag·**finding=빨간 강조**, 엣지 rel 한글화(파생/기반/입증), 라벨 42자 캡·특수문자 새니타이즈. dangling 엣지 제거.
 - 렌더: capture 단계(`capture/browser.Session.diagram` + 벤더 `capture/vendor/mermaid.min.js` 인라인, 네트워크 없음)가 PNG로 렌더→`graph['image_path']`. `render/docx_renderer._exploration_graph`가 6장(공격 경로 분석) 서두에 그림으로 삽입. **capture 미사용(브라우저 없음) 시 mermaid 소스를 편집 가능한 코드 블록으로 폴백**.
 - 스키마에 `exploration_graph` 허용. 테스트 `synthesize/test_graph_mermaid.py`(shape/rel/새니타이즈/dangling). task 19 로컬 렌더 확인(9노드, 17KB PNG).
+
+## 2026-11-30 — ⑦ 공격경로: PNG→네이티브 Word 도형 (수정 가능)
+
+- 피드백: mermaid PNG가 "못생겼고" docx에서 수정 불가. 사용자 결정: **네이티브 Word 도형**으로. (ARTEX React Flow 화면을 docx에 픽셀 그대로 넣는 건 불가 → 스타일만 유사하게.)
+- `render/shapes_graph.py`: exploration_graph → **DrawingML `wpg:wgp` 그룹**(둥근 사각 텍스트박스 `wps:wsp` + 화살표 커넥터 `straightConnector1`). 워드에서 박스 이동·텍스트 수정·색 변경 가능. 이미지·브라우저·네트워크 불필요.
+  - 레이아웃: longest-path 레이어링(좌→우), 종류별 색(goal 파랑·intent 초록·fact 황색·**finding 빨강 강조**), 간선 rel 한글 라벨(파생/기반/입증). 자연좌표로 그린 뒤 그룹 ext/chExt 비율로 페이지폭(≤16.2cm)에 맞춰 축소.
+  - `wps`/`wpg` 네임스페이스는 python-docx nsmap에 없어 수동 선언.
+- 렌더: `_exploration_graph`가 네이티브 도형 우선, 실패 시 mermaid 소스 텍스트 폴백. capture의 PNG 렌더 단계·`browser.diagram`·벤더 mermaid.min.js 제거(더 이상 불필요, 캡처 이미지 가벼워짐).
+- 테스트 `render/test_shapes_graph.py`. Word로 열어 도형·편집 가능 확인, task 19 보고서 6장에 삽입 검증.

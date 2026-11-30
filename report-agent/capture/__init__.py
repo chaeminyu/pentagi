@@ -3,8 +3,10 @@
 Per finding (max 2 images): one live screenshot of the vulnerable page with the
 relevant fields / text boxed in red, and one request/response card built from the
 PoC evidence. When the live shot fails (login refused, timeout, out of scope) the
-card still gives the finding its picture. Images live in a temp dir only; the
-caller deletes it after the docx is written (see cli.py), unless --keep-shots.
+card still gives the finding its picture. Images are written to ``out_dir``
+(cli.py: ``<report>_shots/`` next to the docx) and kept: they are evidence, and
+every deletion is left to a person (manager's rule, 2026-11-30). The report API
+also uploads them to S3 next to the docx.
 
 Limits (agreed 2026-11-30): <=1200 px wide, live JPEG q75 / card PNG, 2 per finding,
 40 per report, 20 s per page, 5 min for the whole stage.
@@ -52,29 +54,6 @@ def load_auth(path):
 def _labels(lang):
     return ({"live": "취약 화면", "card": "요청·응답 증빙"} if lang == "ko"
             else {"live": "Vulnerable page", "card": "Request/response evidence"})
-
-
-def _capture_diagram(doc, sess, out_dir, lang, log):
-    """Render the ARTEX exploration graph to a PNG and attach its path to the doc
-    (item 7). Best-effort: on any failure the renderer falls back to Mermaid text."""
-    graph = doc.get("exploration_graph")
-    if not graph or not graph.get("nodes"):
-        return
-    try:
-        from synthesize.graph_mermaid import build
-        src = build(graph, lang)
-        if not src:
-            return
-        title = "공격 경로 (Exploration path)" if lang == "ko" else "Exploration path"
-        data, ext = sess.diagram(src, title)
-        path = os.path.join(out_dir, f"exploration_graph{ext}")
-        with open(path, "wb") as fh:
-            fh.write(data)
-        graph["image_path"] = path
-        log(f"[capture] exploration diagram rendered ({len(data) // 1024} KB, "
-            f"{len(graph['nodes'])} nodes)")
-    except Exception as e:
-        log(f"[capture] exploration diagram skipped: {type(e).__name__}: {str(e)[:120]}")
 
 
 def capture_findings(doc, client=None, *, auth=None, lang="ko", out_dir=None, log=print,
@@ -142,7 +121,6 @@ def capture_findings(doc, client=None, *, auth=None, lang="ko", out_dir=None, lo
             # pictures first, then the remaining text evidence
             rest = [e for j, e in enumerate(f.get("evidence") or []) if j != carded]
             f["evidence"] = new_ev + rest
-        _capture_diagram(doc, sess, out_dir, lang, log)
     finally:
         sess.close()
     log(f"[capture] {stats['live']} live + {stats['card']} card image(s), "

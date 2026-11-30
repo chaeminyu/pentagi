@@ -91,32 +91,6 @@ mark{{background:#ffe08a;outline:2px solid #e00000;color:#000}}</style>
 <div id="card"><div class="h">{html.escape(title)}</div><pre>{body}</pre></div>"""
 
 
-import os as _os
-
-_MERMAID_JS = None
-_VENDOR = _os.path.join(_os.path.dirname(__file__), "vendor", "mermaid.min.js")
-
-
-def _mermaid_js():
-    global _MERMAID_JS
-    if _MERMAID_JS is None:
-        with open(_VENDOR, encoding="utf-8") as fh:
-            _MERMAID_JS = fh.read()
-    return _MERMAID_JS
-
-
-def _diagram_html(mermaid_src, title=""):
-    cap = f'<div class="t">{html.escape(title)}</div>' if title else ""
-    return f"""<!doctype html><meta charset="utf-8"><style>
-body{{margin:0;background:#fff;font-family:'Malgun Gothic','Noto Sans KR',sans-serif}}
-#wrap{{display:inline-block;padding:16px;background:#fff}}
-.t{{font-size:15px;color:#00338d;font-weight:700;margin:0 0 10px 2px}}
-#d svg{{max-width:1600px;height:auto}}</style>
-<div id="wrap">{cap}<div id="d" class="mermaid">{html.escape(mermaid_src)}</div></div>
-<script>{_mermaid_js()}</script>
-<script>mermaid.initialize({{startOnLoad:true,securityLevel:'loose',flowchart:{{useMaxWidth:false,htmlLabels:true}}}});</script>"""
-
-
 class Session:
     def __init__(self, scope_hosts, nav_timeout_s=20, delay_s=0.7, log=print):
         from playwright.sync_api import sync_playwright
@@ -223,14 +197,6 @@ class Session:
         """Request/response card rendered locally (no network)."""
         self.page.set_content(_card_html(title, excerpt, marks), wait_until="load")
         png = self.page.locator("#card").screenshot(type="png")
-        return compress(png, "card")
-
-    def diagram(self, mermaid_src, title=""):
-        """Render a Mermaid flowchart to PNG locally (vendored mermaid.js, no network)."""
-        self.page.set_content(_diagram_html(mermaid_src, title), wait_until="load")
-        self.page.wait_for_selector("#d svg", timeout=15000)
-        self.page.wait_for_timeout(200)
-        png = self.page.locator("#wrap").screenshot(type="png")
         return compress(png, "card")
 
     def close(self):
