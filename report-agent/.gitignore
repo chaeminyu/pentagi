@@ -14,3 +14,8 @@ venv/
 data/
 evidence/
 *_real.json
+
+# report API: token, test accounts, S3 settings (server only)
+secrets/
+api.env
+out/

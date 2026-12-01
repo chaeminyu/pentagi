@@ -1,0 +1,16 @@
+# report API = the capture image (report-agent + Playwright Chromium) + boto3, run as a service.
+# Built on top of report-agent:artex-capture so Chromium is not downloaded again:
+#   docker build -f Dockerfile.capture -t report-agent:artex-capture .   (once)
+#   docker build -f Dockerfile.api     -t report-agent:artex-api .
+# The CLI still works in this image: docker run --entrypoint python report-agent:artex-api cli.py ...
+ARG BASE=report-agent:artex-capture
+FROM ${BASE}
+
+USER root
+COPY requirements-api.txt ./
+RUN pip install --no-cache-dir -r requirements-api.txt
+COPY . .
+USER reporter
+EXPOSE 8790
+ENTRYPOINT ["python", "-m", "service.server"]
+CMD []

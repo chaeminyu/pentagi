@@ -141,7 +141,10 @@ python cli.py --bundle-in data/bundle.json --control-only --output out/ce.docx
 python -m ingest.test_normalize       # 정규화(ANSI·페어링·필터) 5
 python -m synthesize.test_synthesize  # 합성 가드레일(MockLLM, 오프라인) 3
 python -m synthesize.test_compact     # 압축(거대덤프 생략·노이즈 제거) 5
+python -m service.test_service        # 보고서 API(작업 큐·S3 경로·삭제 없음·HTTP) 10
 ```
+
+ARTEX 채팅 연동(보고서 에이전트 (KPMG))은 `ARTEX_AGENT.md` 참고.
 
 DB·LLM 없이 수 초 내 돌며 **13개** 동작을 검증합니다(환각 drop·스키마 재시도·그라운딩 보존 등).
 

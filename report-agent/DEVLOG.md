@@ -454,3 +454,74 @@ task 16(그림2가 단계별 PoC라 더 좋음) vs task 19(원시 HTTP 덤프) �
   - `wps`/`wpg` 네임스페이스는 python-docx nsmap에 없어 수동 선언.
 - 렌더: `_exploration_graph`가 네이티브 도형 우선, 실패 시 mermaid 소스 텍스트 폴백. capture의 PNG 렌더 단계·`browser.diagram`·벤더 mermaid.min.js 제거(더 이상 불필요, 캡처 이미지 가벼워짐).
 - 테스트 `render/test_shapes_graph.py`. Word로 열어 도형·편집 가능 확인, task 19 보고서 6장에 삽입 검증.
+
+## 2026-11-30 — ARTEX 채팅 연동용 보고서 API + S3 저장 (환경 설정 기록)
+
+**배경(매니저 지시):** 자체 대시보드 대신 ARTEX `/system/agents`에 "보고서 에이전트 (KPMG)"를 올려 `/chat`에서 보고서 생성. 별도 EC2 없이 ARTEX 서버에 올림. **모든 삭제는 사람이**(tmp 포함), **스크린샷은 증적이라 삭제 금지·S3 보관**.
+
+**구조:** ARTEX 에이전트(LLM은 말→도구 옵션 변환만) → ARTEX HTTP 커스텀 도구 → `report-agent-api` 컨테이너 → `cli.py`(파이프라인 무변경) → S3. 등록값은 `ARTEX_AGENT.md`.
+
+**코드**
+- `service/`(stdlib HTTP, 작업 큐 1개, `job.json` 영속, 재시작 시 진행 중 작업은 "중단됨"), `Dockerfile.api`(FROM `report-agent:artex-capture` + boto3), `scripts/report-api.sh`, 테스트 `service/test_service.py` 10개.
+- `cli.py`: 스크린샷 `rmtree` 삭제 제거 → `<report>_shots/`(또는 `--shots-dir`)에 보관.
+- API는 파일·S3 객체를 지우거나 덮어쓰지 않음(작업마다 새 `job_id` 폴더). 컨테이너 교체도 `rm` 대신 `report-agent-api.prev-<stamp>`로 이름 바꿔 보관.
+
+**서버 (ARTEX EC2 i-03b14b744fb570c10, 54.117.47.223, ap-northeast-2c)**
+- 컨테이너 `report-agent-api`: 네트워크 `artex-global_default`, :8790, **공개 포트 없음**(ARTEX가 `http://report-agent-api:8790` 으로 호출). `--memory 2g`, `--restart unless-stopped`.
+- 토큰 `~/report-agent/secrets/api_token`(600) → ARTEX 도구 헤더 `X-Report-Token`. 점검 계정 `~/report-agent/secrets/accounts/<이름>.json`.
+- `~/report-agent/api.env`(600):
+  `REPORT_S3_BUCKET=threat-intel-api-results-apne2-2026`, `AWS_REGION=ap-northeast-2`, `REPORT_S3_PREFIX=reports`, `REPORT_S3_KEY_TEMPLATE={prefix}/task-{task_id}/{job_id}`, `REPORT_S3_LINK_SECONDS=3600`
+- 로컬 사본: `~/report-agent/out/jobs/<job_id>/`(docx·findings.json·shots/·log.txt).
+- 백업: 소스 `~/report-agent.prev-20261130c`, 이미지 `report-agent:artex-capture-prev-20261130c`.
+
+**S3 / IAM (콘솔에서 사용자가 설정)**
+- 버킷 `threat-intel-api-results-apne2-2026`: `results/`(유진쌤 구조, 건드리지 않음) 옆에 `reports/` 폴더 생성.
+  키 구조: `reports/task-<n>/<job_id>/{KPMG_report_….docx, findings.json, screenshots/*}`
+- ARTEX EC2에 IAM 역할이 **없었음** → `ThreatIntel-S3-Role`(기존 `ThreatIntel-S3-Write-Policy`: `results/*` PutObject만) 연결.
+- 같은 역할에 인라인 정책 **`KPMG-Report-S3-Policy`** 추가: `s3:PutObject`, `s3:GetObject` on `arn:aws:s3:::threat-intel-api-results-apne2-2026/reports/*`. 삭제 권한 없음. 유진쌤 정책은 수정 안 함.
+- 다운로드는 presigned URL(60분, 퍼블릭 액세스 차단 유지). 역할 임시 자격증명이라 링크 수명은 최대 수 시간 → 만료 시 상태 재조회로 새 링크.
+- 미완: 버킷 정책으로 이 역할의 `reports/*` DeleteObject 명시 거부(선택), 버전 관리(버킷 전체에 영향 → 유진쌤·매니저 상의).
+
+**IMDS 홉 제한 2 — 중요**
+- 컨테이너 안의 프로세스는 도커 브리지를 한 번 더 거치므로, IMDSv2 응답 홉 제한이 1이면 EC2 역할 자격증명을 받을 수 없다(토큰 PUT 응답이 컨테이너까지 못 옴). 보고서 API가 boto3로 역할 자격증명을 쓰려면 **2 이상** 필요.
+- ARTEX 인스턴스는 확인 결과 **이미 IMDSv2 필수 + 홉 제한 2**였음(변경 없음).
+- 부작용: 같은 이유로 **ARTEX 점검 에이전트의 Bash(artex 컨테이너)도 169.254.169.254에서 이 역할 자격증명을 받을 수 있다** → 에이전트가 `reports/*`·`results/*`에 쓸 수 있는 셈. 그래서 인터셉트 규칙 "클라우드 메타데이터(IMDS) 접근"(승인 요청, 엑셀 v0.2 N26)을 함께 켜야 하고, 역할 권한은 경로 단위로 좁게 유지한다(삭제 권한 없음).
+
+**검증 (task 31)**
+- direct: 2초, docx 생성 → S3 `reports/task-31/<job>/…docx` 업로드, presigned 링크 다운로드 HTTP 200·Word 파일 확인.
+- capture 포함: 스크린샷 2장 `…/screenshots/` 업로드 확인. llm+capture(로컬 저장 단계): 26초, WEB.330 분류, 스크린샷 3장 보관.
+- 테스트 객체: `reports/00/task-31/…` 2건(경로 템플릿 반영 전 업로드)은 사용자가 직접 삭제. `reports/task-31/…` 2건은 남아 있음.
+
+**서버 반영 이력 (2026-11-30, 순서대로)**
+1. 소스 백업 `cp -a ~/report-agent ~/report-agent.prev-20261130c`, 이미지 태그 `report-agent:artex-capture-prev-20261130c`.
+2. 코드 업로드(tar) → `~/report-agent`에 풀기 → `.sh/.py/Dockerfile` CRLF→LF 변환(`sed -i 's/\r$//'`), `chmod +x scripts/*.sh`.
+3. 이미지 빌드: `report-agent:artex-capture`(cli.py 변경 반영) → `report-agent:artex-api`(1.59GB).
+4. 이미지 안에서 테스트: service 10, test_artex 8, classify 4, capture 2, exec_summary 3 모두 통과.
+5. `./scripts/report-api.sh` 첫 실행 → `secrets/api_token` 생성, 컨테이너 시작(storage=local). task 31 direct·llm+capture 검증.
+6. `api.env` 작성 후 재시작(storage=s3). 이전 컨테이너는 `report-agent-api.prev-20261130_085853`로 보관(중지).
+7. `service/storage.py`(키 템플릿) 반영 → `artex-api` 재빌드·재시작(이전 컨테이너 다시 `.prev-<stamp>`로 보관). S3 업로드·다운로드 검증.
+8. 정규식 검증용 Go 실행 폴더 `~/report-agent/out/re2check/`(엑셀 규칙 312건, go1.26.8).
+- 현재 상태 확인: `./scripts/report-api.sh status` / 롤백: 새 컨테이너 stop → `.prev-<stamp>` start.
+
+**결정:** 버킷 정책의 삭제 명시 거부는 보류. 역할 권한이 Put·Get뿐이라 삭제가 원래 불가능하기 때문.
+
+**남은 것:** ARTEX UI에서 커스텀 도구 3개·에이전트 `kpmg-reporter` 등록(사용자), 등록 후 `/chat` 실사용 테스트, 커밋.
+
+**2026-12-01 — 한 번 요청에 링크까지 (`POST /reports?wait=600`)**
+- 무엇을: `kpmg_report_start` 한 번 호출로 다운로드 링크까지 받게 했다. API가 보고서 완성까지 응답을 붙잡고 기다린다(쿼리 `wait` 또는 본문 `"wait"`, 상한 600초). 완료면 `status: done`과 presigned 링크·요약, 시간 초과면 `status: running`과 작업 ID에 "'보고서 완성본'이라고 말하면 확인해 드립니다" 안내. 같은 요청이 진행 중이면 새로 만들지 않고 그 작업을 기다린다. 기다림은 요청 스레드 안에서만 하므로(ThreadingHTTPServer) 다른 요청은 막히지 않는다. `kpmg_report_status`는 대비용으로 유지.
+- 바뀐 곳: `service/jobs.py`(`JobManager.wait`, 완료 알림용 Condition — `finished`가 기록된 뒤에만 깨움), `service/server.py`(`wait_seconds`·`timeout_message`), `ARTEX_AGENT.md`(start URL `?wait=600`·타임아웃 660000ms, 에이전트 실행 시간 900초, 프롬프트·대화 예시, S3 절을 실제 설정으로 갱신, `group` 옵션 제거 — 현재 키 템플릿에서 안 씀).
+- 테스트: service 13개 통과(추가: 대기 파싱·상한, 완료까지 대기 후 링크 반환, 시간 초과 시 running·중복 요청이 같은 작업 대기). 서버 이미지 안에서도 13개 통과.
+- 서버 반영: `service/`·`ARTEX_AGENT.md`만 백업(`~/report-agent.prev-20261201-svc/`) 후 교체 → CRLF 변환 → `artex-api` 재빌드 → `report-api.sh`(이전 컨테이너 `report-agent-api.prev-20261201_020301`로 보관).
+- 검증: artex 네트워크 임시 컨테이너에서 ARTEX 도구와 같은 본문으로 `POST ?wait=600`(task 31) → HTTP 200, 16.3초, 응답에 바로 `download_url`(S3 `reports/task-31/20261201_020317_task31_0f50f1/…docx`), 링크 다운로드 HTTP 200·3.8MB docx.
+
+## 2026-12-01 — ARTEX /chat 첫 실사용 피드백 반영 (스크린샷 기본·실패 이유·프롬프트 v2)
+**실사용 결과(사용자):** ARTEX에 도구 3개·에이전트 `kpmg_reporter` 등록 완료, `/chat`에서 생성·다운로드 성공. 문제 두 가지.
+**① "스크린샷 넣어서" 요청에 0장 + 원인 추측:** 로그 확인 결과 원인은 계정이 아니라 **대상(54.116.10.98) 무응답** — 실제 화면 캡처가 20초 시간 초과. 게다가 요청·응답 카드(대상 불필요)까지 `card skipped: Error`로 실패. 카드가 시간 초과로 탐색 중에 멈춘 같은 탭에서 `set_content`를 해서 "Execution context was destroyed"가 남(로컬 재현으로 확인). 수정: `capture/browser.py` 카드를 별도 탭에서 그림 + 회귀 테스트 `test_card_still_rendered_when_live_shot_times_out`(수정 전 코드로 실패 확인).
+에이전트가 이유를 지어낸 건 API가 이유를 안 줬기 때문 → `service/jobs.py`가 로그의 `[capture]` 줄을 읽어 `capture.notes`(한국어 사유)와 메시지에 포함("WEB-01 실제 화면 캡처 실패: 대상 페이지가 20초 안에 응답하지 않음…").
+**스크린샷 기본값:** 옵션(기본 끔)이었던 것을 **기본 포함**으로(`REPORT_CAPTURE_DEFAULT`, 기본 1). 상무님 피드백(취약점별 스크린샷)이 보고서 기본 구성이기 때문. "스크린샷 빼고"일 때만 제외.
+**② 첫 답변 끝에 "#9 SameSite update_finding_report 실패" 문단:** ARTEX 버그. ARTEX가 채팅 기록을 `data/transcripts/conv-<id>.jsonl`로 저장하는데, DB 재구성 후 대화 번호가 1부터 다시 시작되고 예전 파일(conv-1~45, 11-24경)은 남아 있음 → 새 대화 34번이 예전 34번(보고서 작성 에이전트의 #9 작업) 기록을 이어받음. 대화 45번까지 모든 에이전트에서 재발. 해결은 ARTEX 관리자 결정(시퀀스 넘기기 `setval('conversations_id_seq',1000)` 또는 예전 파일 이동 보관) — 우리는 손대지 않음. 프롬프트 v2에 "관계없는 이전 기록 언급 금지" 규칙만 추가.
+**프롬프트 v2:** `prompts/kpmg_reporter.txt`(공유용 원본) — 스크린샷 기본 true, 실패 이유는 capture.notes 그대로만, 완료 답변 3줄 고정 형식, 이전 기록 무시. ARTEX 에이전트 프롬프트를 이 파일로 교체해야 반영됨(사용자). `list_tasks`도 에이전트에 연결 필요(현재 미연결).
+**검증:** service 14·capture 3 통과(로컬·서버 이미지). 재배포(백업 `~/report-agent.prev-20261201b/`, 이미지 `report-agent:artex-api-prev-20261201b`, 컨테이너 `report-agent-api.prev-20261201_044326`). task 31(대상 여전히 꺼짐), 옵션 없이 요청 → capture=true, 36.8초, 카드 1장 포함, 메시지에 실패 사유, S3 링크.
+**온홀드(사용자 지시, 2026-12-01):**
+- 인터셉트 규칙 ARTEX 적용(특히 N26 IMDS 승인 규칙, 기존 규칙 10개 둘째 줄 보완) — 엑셀 v0.2까지만, 적용 보류.
+- **여러 태스크 묶은 통합 보고서** — 만들어야 함(현재 7+9 일회용 스크립트뿐). API에 `task_ids` 목록 받는 형태로 설계 예정, 착수 보류.

@@ -12,7 +12,7 @@
 #
 # --capture uses the Playwright image (REPORT_CAPTURE_IMAGE, report-agent:artex-capture),
 # caps the container at 1.5 GB RAM, and mounts CAPTURE_AUTH (test-account JSON) read-only.
-# Screenshots exist only inside the container and the docx; add --keep-shots /out/shots to keep them.
+# Screenshots are kept next to the report in out/<name>_shots/ (evidence; never deleted by the agent).
 #
 # env: ARTEX_DIR (~/artex-global), ARTEX_NETWORK (artex-global_default),
 #      ARTEX_LLM_PROFILE (2 = ARTEX's OpenAI profile), REPORT_IMAGE (report-agent:artex)

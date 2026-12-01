@@ -54,8 +54,17 @@ def _llm_client():
     return _CLIENT
 
 
+def shots_dir_for(args) -> Path:
+    """Where screenshots are kept. They are evidence: never deleted by the agent
+    (manager's rule, 2026-11-30) — only a person removes them."""
+    if args.shots_dir:
+        return Path(args.shots_dir)
+    out = Path(args.output)
+    return out.with_name(out.stem + "_shots")
+
+
 def _capture(args, data):
-    """Evidence screenshots into a temp dir (deleted after rendering by main)."""
+    """Evidence screenshots into a persistent dir next to the report (kept after rendering)."""
     from capture import capture_findings, load_auth
     client = None
     if not args.artex_direct and args.input is None:
@@ -63,8 +72,10 @@ def _capture(args, data):
             client = _llm_client()
         except Exception as e:  # no LLM -> deterministic capture plans
             print(f"[capture] no LLM for planning ({type(e).__name__}); default plans", file=sys.stderr)
+    out_dir = shots_dir_for(args)
+    out_dir.mkdir(parents=True, exist_ok=True)
     return capture_findings(data, client, auth=load_auth(args.capture_auth), lang=args.lang,
-                            log=lambda m: print(m, file=sys.stderr))
+                            out_dir=str(out_dir), log=lambda m: print(m, file=sys.stderr))
 
 
 def _validate(data):
@@ -182,28 +193,29 @@ def main(argv=None):
                     help="take evidence screenshots of in-scope pages (Playwright) and embed them")
     ap.add_argument("--capture-auth", help="JSON with the test account: login_url, username, password "
                                            "[, username_field, password_field, submit, success_url_contains]")
-    ap.add_argument("--keep-shots", help="copy the screenshots to this dir (default: deleted after render)")
+    ap.add_argument("--shots-dir", help="where screenshots are kept (default: <output stem>_shots/ "
+                                        "next to the docx). Screenshots are evidence and are never deleted.")
+    ap.add_argument("--keep-shots", help="also copy the screenshots to this dir")
     args = ap.parse_args(argv)
 
     data = _load_findings(args)
     shots = _capture(args, data) if args.capture else None
-    try:
-        if not args.no_validate:
-            _validate(data)
-        if shots and args.findings_out:
-            _write_findings(args, data)
-        from render import render_report
-        out = render_report({k: v for k, v in data.items() if not k.startswith("_")}, args.output,
-                            lang=args.lang)
-        print(f"Report written: {out}")
-    finally:
-        if shots:
+    if not args.no_validate:
+        _validate(data)
+    if shots and args.findings_out:
+        _write_findings(args, data)
+    from render import render_report
+    out = render_report({k: v for k, v in data.items() if not k.startswith("_")}, args.output,
+                        lang=args.lang)
+    print(f"Report written: {out}")
+    if shots:
+        print(f"Screenshots kept: {shots}")
+        if args.keep_shots:
             import shutil
-            if args.keep_shots:
-                Path(args.keep_shots).mkdir(parents=True, exist_ok=True)
-                for f in Path(shots).iterdir():
+            Path(args.keep_shots).mkdir(parents=True, exist_ok=True)
+            for f in Path(shots).iterdir():
+                if f.is_file():
                     shutil.copy2(f, Path(args.keep_shots) / f.name)
-            shutil.rmtree(shots, ignore_errors=True)   # images live only inside the docx
 
 
 if __name__ == "__main__":

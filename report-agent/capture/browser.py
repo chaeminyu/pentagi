@@ -101,6 +101,7 @@ class Session:
         self._login_phase = False
         self._last = 0.0
         self.page = None
+        self._card_page = None
         self._pw = sync_playwright().start()
         self._browser = self._pw.chromium.launch(args=["--disable-dev-shm-usage", "--no-sandbox"])
         self.ctx = self._browser.new_context(viewport=VIEWPORT, ignore_https_errors=True,
@@ -194,9 +195,14 @@ class Session:
         return compress(self.page.screenshot(type="png"), "live"), n
 
     def card(self, title, excerpt, marks):
-        """Request/response card rendered locally (no network)."""
-        self.page.set_content(_card_html(title, excerpt, marks), wait_until="load")
-        png = self.page.locator("#card").screenshot(type="png")
+        """Request/response card rendered locally (no network). Uses its own tab: when the
+        live shot timed out, the main tab can still be stuck navigating and set_content there
+        fails — the card must not depend on the target being reachable."""
+        if self._card_page is None or self._card_page.is_closed():
+            self._card_page = self.ctx.new_page()
+        p = self._card_page
+        p.set_content(_card_html(title, excerpt, marks), wait_until="load")
+        png = p.locator("#card").screenshot(type="png")
         return compress(png, "card")
 
     def close(self):

@@ -139,6 +139,48 @@ def test_browser_end_to_end():
         other.shutdown()
 
 
+class _Hang(BaseHTTPRequestHandler):
+    """A target that accepts the connection but never answers in time (like an unreachable lab)."""
+    def log_message(self, *a):
+        pass
+
+    def do_GET(self):
+        import time
+        time.sleep(6)
+        try:
+            self.send_response(200); self.end_headers(); self.wfile.write(b"late")
+        except OSError:
+            pass
+
+
+def test_card_still_rendered_when_live_shot_times_out():
+    """2026-12-01 regression: target timed out -> the card failed too ('card skipped: Error')
+    because it was drawn in the tab still stuck navigating. Cards need no target at all."""
+    try:
+        from playwright.sync_api import sync_playwright  # noqa: F401
+    except ImportError:
+        print("    (skipped: playwright not installed)")
+        return
+    from capture.browser import Session
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), _Hang)
+    srv.daemon_threads = True
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    sess = Session({"127.0.0.1"}, nav_timeout_s=2, delay_s=0, log=lambda m: None)
+    try:
+        try:
+            sess.live(f"http://127.0.0.1:{srv.server_address[1]}/lab/mypage.jsp")
+            raise AssertionError("live shot should have timed out")
+        except AssertionError:
+            raise
+        except Exception as e:
+            assert "Timeout" in type(e).__name__ or "Timeout" in str(e), e
+        data, ext = sess.card("WEB-01 test — 요청·응답 증빙", "GET /lab/mypage.jsp\n→ HTTP/1.1 200", [])
+        assert ext in (".png", ".jpg") and len(data) > 1000, (ext, len(data))
+    finally:
+        sess.close()
+        srv.shutdown()
+
+
 if __name__ == "__main__":
     fns = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
     failed = 0

@@ -20,3 +20,6 @@ fmt_scan.txt
 .env
 report-agent.tar
 *.tar
+# API 토큰·점검 계정 (서버 전용)
+secrets/
+api.env

@@ -1,0 +1,2 @@
+# report API (service/): S3 upload + presigned download links. The HTTP server itself is stdlib.
+boto3>=1.35
