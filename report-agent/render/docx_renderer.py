@@ -16,10 +16,13 @@ from docx import Document
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.shared import Cm, Pt
 
+import re
+
 from .strings import L, risk_disp, checklist
 from .style import (FIGURE_CAPTION_STYLE, TABLE_CAPTION_STYLE, caption,
-                    cover_page, ensure_styles, kv_table, running_header,
-                    setup_page, styled_table, toc_page)
+                    cover_page, detail_table, ensure_styles, kv_table,
+                    running_header, setup_page, single_line_tables, styled_table,
+                    toc_page)
 
 RISK_ORDER = {"High": 0, "Medium": 1, "Low": 2, "Info": 3}
 
@@ -137,13 +140,23 @@ def _checklist_cell(f, lang="ko"):
     return f"{CL.division_label(it['division'], lang)} > {it['code']} {it[lang if lang == 'en' else 'ko']}"
 
 
-_REMEDIATION = None  # lazy: {checklist_code: [{"kind":"text"|"code","text":...}, ...]}
+_REMEDIATION = None  # lazy: {code: {"title":str, "desc":[block], "fix":[block]}}
 _REMEDIATION_PATH = Path(__file__).resolve().parent.parent / "templates" / "kpmg_remediation.json"
+_CODE_RE = re.compile(r"^(WEB|MOB)\.?(\d{3})$", re.I)
+
+
+def _norm_code(code):
+    """Normalize a finding's checklist code to the catalog/remediation key form
+    'WEB.610' (accepts 'WEB610', 'web.610', spaces). Non-matching codes pass through."""
+    if not code:
+        return ""
+    m = _CODE_RE.match(str(code).strip())
+    return f"{m.group(1).upper()}.{m.group(2)}" if m else str(code).strip()
 
 
 def _remediation_map():
-    """KPMG recommendation '보안 대책/대응 방안' blocks, keyed by checklist code.
-    Proprietary → templates/ (gitignored); absent → {} so the LLM solution is used."""
+    """KPMG recommendation blocks keyed by checklist code: {code: {title, desc, fix}}.
+    Proprietary → templates/ (gitignored); absent → {} so the LLM text is used."""
     global _REMEDIATION
     if _REMEDIATION is None:
         import json
@@ -154,19 +167,43 @@ def _remediation_map():
     return _REMEDIATION
 
 
-def _render_solution(doc, f, lang):
-    """조치 방안 block at the end of a finding: the KPMG recommendation verbatim when the
-    finding's checklist code has one (text paragraphs + monospace code), else the agent's
-    own `solution` text. Nothing when neither exists."""
-    blocks = _remediation_map().get(f.get("checklist_code") or "")
-    sol = (f.get("solution") or "").strip()
-    if not blocks and not sol:
-        return
-    head = doc.add_paragraph()
-    head.add_run(L(lang, "kv.solution")).bold = True
-    if not blocks:
-        doc.add_paragraph(sol)
-        return
+def _remediation_entry(code):
+    """The {title, desc, fix} entry for a finding's checklist code, or None."""
+    entry = _remediation_map().get(_norm_code(code))
+    # tolerate the old list-only format ({code: [fix blocks]}) just in case
+    if isinstance(entry, list):
+        return {"title": "", "desc": [], "fix": entry}
+    return entry
+
+
+def _vuln_name(f, lang):
+    """The checklist item's official name (ko/en), falling back to the finding title.
+    Used for both the 취약점 상세 and 보안 권고안 headings so they read identically."""
+    import checklist as CL
+    it = CL.item(_norm_code(f.get("checklist_code")))
+    if it:
+        return it["en"] if lang == "en" else it["ko"]
+    return f.get("title", "")
+
+
+def _short_fix(f, entry, lang):
+    """One-line '대응 방안' for the summary table: the first 보안 대책 sentence from the
+    source recommendation, else the KPMG map's first fix paragraph, else the agent's
+    own short solution."""
+    from . import kpmg_reco
+    s = kpmg_reco.short_fix(_norm_code(f.get("checklist_code")))
+    if s:
+        return s
+    if entry:
+        for b in entry.get("fix", []):
+            if b.get("kind") == "text" and b.get("text", "").strip():
+                return b["text"].strip()
+    return (f.get("solution") or "").strip()
+
+
+def _render_blocks(doc, blocks, lang="ko"):
+    """Fallback renderer for the KPMG map blocks (used only when the source .docx has
+    no matching item): text → paragraph, code → monospace block."""
     for b in blocks:
         if b.get("kind") == "code":
             cp = doc.add_paragraph(b.get("text", ""))
@@ -196,49 +233,99 @@ def _resolve_image(ev):
     return None
 
 
+def _render_evidence(doc, f, lang):
+    """Section-5 evidence, example-report style: ONLY the captioned screenshots, each with
+    a short description line above the photo. The long '[증거] …' text / PoC excerpt blocks
+    are not shown here (they stay in the data for traceability)."""
+    for ev in f.get("evidence", []):
+        img = _resolve_image(ev)
+        if not img:
+            continue
+        cap = ev.get("caption") or ev.get("type") or ""
+        ref = f" ({L(lang, 'fd.ref')}: {ev['db_ref_id']})" if ev.get("db_ref_id") is not None else ""
+        _fcap(doc, lang, f"{cap}{ref}".strip())   # brief description above the figure (feeds 그림 목차)
+        pic = doc.add_paragraph()
+        pic.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        pic.add_run().add_picture(img, width=Cm(15))
+
+
+def _group_by_service(findings):
+    """Findings grouped by service (target system), preserving first-seen order."""
+    groups = {}
+    for f in findings:
+        groups.setdefault(f.get("service") or "-", []).append(f)
+    return groups
+
+
 def _finding_details(doc, findings, lang="ko"):
-    doc.add_heading(L(lang, "fd.title"), level=1)
+    """Section 5. Grouped '5.i <대상 시스템> / 5.i.j <취약점명>' (repeated names get a
+    (1)(2) suffix), each a KPMG 결과-상세 summary table (항목/내용) + captioned figure,
+    cloned from the example report. 조치 방안 moves to section 7 (보안 권고안)."""
+    doc.add_heading(L(lang, "fd.title"), level=1)   # "5. 취약점 상세"
     if not findings:
         doc.add_paragraph(L(lang, "fd.empty"))
         return
-    for f in sorted(findings, key=lambda x: x.get("code", "")):
-        doc.add_heading(f"[{f.get('code','')}] {f.get('title','')}", level=2)
-        pairs = [
-            (L(lang, "kv.status"), f.get("status", "")),
-            (L(lang, "kv.service"), f.get("service", "")),
-            (L(lang, "kv.risk"), risk_disp(lang, f.get("risk_level", ""))),
-            (L(lang, "kv.checklist"), _checklist_cell(f, lang)),
-            (L(lang, "kv.menu"), f.get("menu", "")),
-            (L(lang, "kv.url"), f.get("url", "")),
-            (L(lang, "kv.parameter"), f.get("parameter", "")),
-            (L(lang, "kv.mitre"), _mitre_label(f.get("mitre"))),
-        ]  # 조치 방안 is rendered as a block after the evidence (KPMG recommendation verbatim)
-        kv_table(doc, [(k, v) for k, v in pairs if v], left_width=3.24)
-        if f.get("description"):
-            doc.add_paragraph(f["description"])
-        if f.get("business_impact"):
-            p = doc.add_paragraph()
-            p.add_run(L(lang, "fd.bizimpact")).bold = True
-            p.add_run(f["business_impact"])
-        for ev in f.get("evidence", []):
-            cap = ev.get("caption") or ev.get("type")
-            ref = f" ({L(lang, 'fd.ref')}: {ev['db_ref_id']})" if ev.get("db_ref_id") is not None else ""
-            img = _resolve_image(ev)
-            if img:
-                pic = doc.add_paragraph()
-                pic.alignment = WD_ALIGN_PARAGRAPH.CENTER
-                pic.add_run().add_picture(img, width=Cm(15))
-                _fcap(doc, lang, f"{cap}{ref}")
-                continue
-            ep = doc.add_paragraph()
-            ep.add_run(f"{L(lang, 'fd.evidence')}{cap}{ref}").italic = True
-            if ev.get("excerpt"):
-                code_p = doc.add_paragraph(ev["excerpt"])
-                code_p.style = doc.styles["Normal"]
-                for run in code_p.runs:
-                    run.font.name = "Consolas"
-                    run.font.size = Pt(8)
-        _render_solution(doc, f, lang)
+    sec = 5
+    for gi, (svc, items) in enumerate(_group_by_service(findings).items(), 1):
+        doc.add_heading(f"{sec}.{gi} {svc}", level=2)
+        names = [_vuln_name(f, lang) for f in items]
+        counts = Counter(names)
+        seen = Counter()
+        for fj, f in enumerate(items, 1):
+            name = _vuln_name(f, lang)
+            if counts[name] > 1:
+                seen[name] += 1
+                disp = f"{name}({seen[name]})"
+            else:
+                disp = name
+            doc.add_heading(f"{sec}.{gi}.{fj} {disp}", level=3)
+            entry = _remediation_entry(f.get("checklist_code"))
+            rows = [
+                (L(lang, "fd.cur"), f.get("description", "") or "-"),
+                (L(lang, "fd.menu"), f.get("menu", "") or "-"),
+                (L(lang, "fd.url"), f.get("url", "") or "-"),
+                (L(lang, "fd.param"), f.get("parameter", "") or "-"),
+                (L(lang, "fd.fix_short"), _short_fix(f, entry, lang) or "-"),
+            ]
+            detail_table(doc, L(lang, "tbl.detail"), rows)
+            _tcap(doc, lang, "cap.detail", service=svc, title=disp)
+            _render_evidence(doc, f, lang)
+
+
+def _security_recommendations(doc, findings, lang="ko"):
+    """Section 7 (보안 권고안). One entry per distinct vulnerability (by checklist code).
+    Under each '7.i <취약점명>' heading the matching KPMG recommendation item is copied
+    VERBATIM from the source .docx — same fonts, tables, code boxes and figures at their
+    original sizes (render/kpmg_reco). Only this section is verbatim. When the code has no
+    source item, it degrades to the finding's own description / solution text."""
+    if not findings:
+        return
+    from . import kpmg_reco
+    sec = 7
+    order, first = [], {}
+    for f in findings:
+        code = _norm_code(f.get("checklist_code"))
+        key = code or ("title:" + (f.get("title") or ""))
+        if key not in first:
+            first[key] = f
+            order.append(key)
+    doc.add_heading(L(lang, "rc.title"), level=1)   # "7. 보안 권고안"
+    for gi, key in enumerate(order, 1):
+        f = first[key]
+        code = _norm_code(f.get("checklist_code"))
+        doc.add_heading(f"{sec}.{gi} {_vuln_name(f, lang)}", level=2)
+        if kpmg_reco.has(code) and kpmg_reco.copy_block(doc, code):
+            continue  # verbatim 취약점 설명 + 보안 대책 (with the source's own sub-headings)
+        # fallback: the finding's own text, split into 설명 / 대책
+        entry = _remediation_entry(code)
+        doc.add_heading(f"{sec}.{gi}.1 {L(lang, 'rc.desc')}", level=3)
+        desc = (entry or {}).get("desc") or (
+            [{"kind": "text", "text": f["description"]}] if f.get("description") else [])
+        _render_blocks(doc, desc, lang)
+        doc.add_heading(f"{sec}.{gi}.2 {L(lang, 'rc.fix')}", level=3)
+        fix = (entry or {}).get("fix") or (
+            [{"kind": "text", "text": f["solution"]}] if f.get("solution") else [])
+        _render_blocks(doc, fix, lang)
 
 
 def _exploration_graph(doc, data, lang="ko"):
@@ -356,8 +443,10 @@ def render_report(data: dict, output_path: str, lang: str = "ko") -> str:
     _attack_surface(doc, data, lang)
     _finding_details(doc, data["findings"], lang)
     _attack_paths(doc, data, lang)
+    _security_recommendations(doc, data["findings"], lang)
     _control_evidence(doc, data, lang)
     _evidence_appendix(doc, data, lang)
+    single_line_tables(doc)
     out = Path(output_path)
     out.parent.mkdir(parents=True, exist_ok=True)
     doc.save(str(out))

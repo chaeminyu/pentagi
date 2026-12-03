@@ -74,7 +74,9 @@ def default_plan(f, scope):
         ex = f["evidence"][card]["excerpt"]
         marks = list(dict.fromkeys(m.group(0).strip() for m in _PAYLOAD.finditer(ex)))[:4]
     fields = [p.strip() for p in re.split(r"[,/ ]+", f.get("parameter", "")) if _IDENT.match(p.strip())]
-    return {"live_url": urls[0] if urls else "", "fields": fields[:4], "page_text": [],
+    live_urls = list(dict.fromkeys(urls))[:2]   # distinct in-scope pages to photograph
+    return {"live_url": urls[0] if urls else "", "live_urls": live_urls,
+            "fields": fields[:4], "page_text": [],
             "card_evidence": card, "card_marks": marks, "source": "default"}
 
 
@@ -88,6 +90,7 @@ def validate(raw, f, scope):
     u = str(raw.get("live_url") or "").strip().rstrip(".,")
     if u and u in text and _host(u) in scope and u.lower().startswith(("http://", "https://")):
         out["live_url"] = u
+        out["live_urls"] = list(dict.fromkeys([u] + base["live_urls"]))[:2]
     fields = [str(x).strip() for x in raw.get("fields") or [] if _IDENT.match(str(x).strip())]
     if fields:
         out["fields"] = fields[:4]

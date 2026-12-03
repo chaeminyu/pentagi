@@ -54,7 +54,7 @@ def _fill_redactions(doc, eng):
 
 from . import docx_renderer as R
 from .strings import L
-from .style import ensure_styles, toc_page
+from .style import ensure_styles, single_line_tables, toc_page
 
 _TEMPLATE_DIR = Path(__file__).resolve().parent.parent / "templates"
 TEMPLATE = _TEMPLATE_DIR / "kpmg_template.docx"  # English / fallback
@@ -300,10 +300,12 @@ def render_from_template(data, output_path, lang="ko"):
     R._attack_surface(doc, data, lang)
     R._finding_details(doc, data["findings"], lang)
     R._attack_paths(doc, data, lang)
+    R._security_recommendations(doc, data["findings"], lang)
     R._control_evidence(doc, data, lang)
     R._evidence_appendix(doc, data, lang)
 
     _fill_redactions(doc, eng)
+    single_line_tables(doc)   # the English template's checklist/tool tables use double rules
     out = Path(output_path)
     out.parent.mkdir(parents=True, exist_ok=True)
     doc.save(str(out))

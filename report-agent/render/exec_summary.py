@@ -73,7 +73,8 @@ def _tcpr_set(tc_pr, tag, el):
 
 
 def _borders(cell, **sides):
-    """sides: top/left/bottom/right = 'nil' | 'single' | 'double' (size 4, grey)."""
+    """sides: top/left/bottom/right = 'nil' | 'single' (size 4, grey). Report tables use
+    single rules only (render.style.single_line_tables enforces it before save)."""
     tc_pr = cell._tc.get_or_add_tcPr()
     b = _el("w:tcBorders")
     for side in ("top", "left", "bottom", "right"):
@@ -274,10 +275,10 @@ def _build_table(doc, rows, lang):
     heads_r = L(lang, "tbl.es_right")    # 이행진단 결과, 진단 날짜, 수행원, 비고
     for c, t in zip([r2.cells[0], r2.cells[1], r2.cells[2], r2.cells[3], detail_h], heads_l):
         _text(c, t, bold=True, white=True); _fill(c, LEFT_FILL); _valign(c)
-        _borders(c, top="nil", left="single", bottom="double", right="single")
+        _borders(c, top="nil", left="single", bottom="single", right="single")
     for c, t in zip([r2.cells[7], r2.cells[8], staff_h, r2.cells[11]], heads_r):
         _text(c, t, bold=True, white=True); _fill(c, RIGHT_FILL); _valign(c)
-        _borders(c, top="nil", left="single", bottom="double", right="single")
+        _borders(c, top="nil", left="single", bottom="single", right="single")
     _text(r2.cells[GAP], "")
     _borders(r2.cells[GAP], top="nil", left="single", bottom="nil", right="single")
     _row_props(r2, height=41, header=True)

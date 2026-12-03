@@ -250,6 +250,26 @@ def styled_table(doc, headers, rows, *, risk_col=None, widths=None):
     return table
 
 
+def detail_table(doc, headers, pairs, *, left_width=4.6, total_width=17.0):
+    """Per-finding '취약점 요약' table, cloned from the example report's 결과 상세 table:
+    a navy '항목 | 내용' header row, then label|value rows with a plain (unshaded) label
+    column. Two columns, 100% text width, fixed layout."""
+    table = doc.add_table(rows=1, cols=2)
+    table.style = "Table Grid"
+    table.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    for i, head in enumerate(headers[:2]):
+        c = table.rows[0].cells[i]
+        _shade(c, HEADER_FILL)
+        _cell_text(c, head, bold=True, color=RGBColor(0xFF, 0xFF, 0xFF),
+                   align=WD_ALIGN_PARAGRAPH.CENTER)
+    for key, val in pairs:
+        cells = table.add_row().cells
+        _cell_text(cells[0], key, bold=True)
+        _cell_text(cells[1], val)
+    _fixed_widths(table, [left_width, total_width - left_width])
+    return table
+
+
 def kv_table(doc, pairs, *, left_width=3.24, total_width=17.0):
     table = doc.add_table(rows=0, cols=2)
     table.style = "Table Grid"
@@ -261,3 +281,33 @@ def kv_table(doc, pairs, *, left_width=3.24, total_width=17.0):
     if len(table.rows):
         _fixed_widths(table, [left_width, total_width - left_width])
     return table
+
+
+# Multi-line rule styles Word can put on a table border; the report uses single rules only.
+_MULTI_LINE_BORDERS = frozenset({
+    "double", "triple", "doubleWave", "threeDEmboss", "threeDEngrave",
+    "thinThickSmallGap", "thickThinSmallGap", "thinThickThinSmallGap",
+    "thinThickMediumGap", "thickThinMediumGap", "thinThickThinMediumGap",
+    "thinThickLargeGap", "thickThinLargeGap", "thinThickThinLargeGap",
+})
+_TABLE_BORDER_PARENTS = frozenset({qn("w:tblBorders"), qn("w:tcBorders")})
+
+
+def single_line_tables(doc) -> int:
+    """Last pass before save: every table / cell border drawn with a multi-line style
+    (double rules come from the English template and used to come from the executive
+    summary header) becomes a single line of the same width and colour. Covers the body,
+    table styles, and headers/footers. Returns how many borders were changed."""
+    roots = [doc.element.body, doc.styles.element]
+    for rel in doc.part.rels.values():
+        if rel.reltype.endswith(("/header", "/footer")):
+            roots.append(rel.target_part.element)
+    changed = 0
+    val = qn("w:val")
+    for root in roots:
+        for el in root.iter():
+            parent = el.getparent()
+            if parent is not None and parent.tag in _TABLE_BORDER_PARENTS and el.get(val) in _MULTI_LINE_BORDERS:
+                el.set(val, "single")
+                changed += 1
+    return changed

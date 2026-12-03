@@ -20,8 +20,8 @@ from urllib.parse import urlsplit
 
 from . import plan as P
 
-PER_FINDING = 2
-PER_REPORT = 40
+PER_FINDING = 8           # the report shows the table + several captioned figures per finding
+PER_REPORT = 60
 STAGE_TIMEOUT_S = 300
 CARD_LINES = 48           # card shows this many excerpt lines (browser._card_html)
 
@@ -82,33 +82,44 @@ def capture_findings(doc, client=None, *, auth=None, lang="ko", out_dir=None, lo
                 break
             shots = []
             timed_out = time.monotonic() - started > STAGE_TIMEOUT_S
-            if pl["live_url"] and not timed_out:
+            # live screenshots: each distinct in-scope page (the vulnerable form, the page
+            # that leaks data), with a short caption that reads as the step description.
+            live_urls = pl.get("live_urls") or ([pl["live_url"]] if pl.get("live_url") else [])
+            for lu in live_urls:
+                if len(shots) >= PER_FINDING or timed_out:
+                    break
                 try:
                     if auth and logged_in is None:
                         logged_in = sess.login(auth)
-                    (data, ext), n = sess.live(pl["live_url"], pl["fields"], pl["page_text"])
-                    shots.append(("live", data, ext, f"[{lab['live']}] {pl['live_url']}"
+                    (data, ext), n = sess.live(lu, pl["fields"], pl["page_text"])
+                    shots.append(("live", data, ext,
+                                  f"{lab['live']}: {lu}"
                                   + (f" ({', '.join(pl['fields'])})" if pl["fields"] else "")))
                 except Exception as e:
                     stats["live_failed"] += 1
                     log(f"[capture] {f.get('code')} live shot skipped: {type(e).__name__}: {str(e)[:120]}")
-            carded = None
-            if pl["card_evidence"] is not None and len(shots) < PER_FINDING:
-                ev = f["evidence"][pl["card_evidence"]]
+            # one request/response card PER PoC step (evidence), the planner's pick first,
+            # so the finding gets several captioned figures instead of one.
+            cands = P._card_candidates(f)
+            if pl.get("card_evidence") in cands:
+                cands = [pl["card_evidence"]] + [c for c in cands if c != pl["card_evidence"]]
+            for ci in cands:
+                if len(shots) >= PER_FINDING:
+                    break
+                ev = f["evidence"][ci]
+                marks = pl["card_marks"] if ci == pl.get("card_evidence") else []
                 try:
                     title = f"{f.get('code')} {f.get('title')} — {lab['card']}"
-                    data, ext = sess.card(title, ev.get("excerpt", ""), pl["card_marks"])
-                    shots.append(("card", data, ext, f"[{lab['card']}] {ev.get('caption') or ''}".strip(),
+                    data, ext = sess.card(title, ev.get("excerpt", ""), marks)
+                    shots.append(("card", data, ext,
+                                  f"{lab['card']}: {ev.get('caption') or ''}".strip().rstrip(":").strip(),
                                   ev.get("db_ref_id")))
-                    # the card shows this excerpt in full -> drop the duplicate text block
-                    if len((ev.get("excerpt") or "").splitlines()) <= CARD_LINES:
-                        carded = pl["card_evidence"]
                 except Exception as e:
                     log(f"[capture] {f.get('code')} card skipped: {type(e).__name__}")
             new_ev = []
-            for shot in shots[:PER_FINDING]:
+            for n_shot, shot in enumerate(shots[:PER_FINDING], 1):
                 kind, data, ext, caption = shot[:4]
-                path = os.path.join(out_dir, f"{f.get('code')}_{kind}{ext}")
+                path = os.path.join(out_dir, f"{f.get('code')}_{kind}{n_shot}{ext}")
                 with open(path, "wb") as fh:
                     fh.write(data)
                 stats[kind] += 1
@@ -118,9 +129,9 @@ def capture_findings(doc, client=None, *, auth=None, lang="ko", out_dir=None, lo
                 if len(shot) > 4 and shot[4] is not None:
                     item["db_ref_id"] = shot[4]        # traceability survives the card
                 new_ev.append(item)
-            # pictures first, then the remaining text evidence
-            rest = [e for j, e in enumerate(f.get("evidence") or []) if j != carded]
-            f["evidence"] = new_ev + rest
+            # section 5 shows only the captioned figures now (the long text evidence is dropped
+            # by the renderer); keep the raw text evidence in the data for traceability.
+            f["evidence"] = new_ev + list(f.get("evidence") or [])
     finally:
         sess.close()
     log(f"[capture] {stats['live']} live + {stats['card']} card image(s), "

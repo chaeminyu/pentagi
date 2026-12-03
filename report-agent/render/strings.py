@@ -71,7 +71,7 @@ STR = {
         "me.hitl": "2.3 Human-in-the-Loop(HITL) 통제",
         "me.hitl_body": "모든 공격 행위는 Human-in-the-Loop 통제 하에 수행됩니다. AI 에이전트는 승인된 "
                         "범위(RoE) 내에서만 동작하며, 위험도에 따라 통제 구간을 아래와 같이 구분합니다. "
-                        "승인·거부 이력은 '7. 통제 증빙'에 감사추적으로 기록됩니다.",
+                        "승인·거부 이력은 '8. 통제 증빙'에 감사추적으로 기록됩니다.",
         "tbl.hitl": ["Tier", "구간", "행위 유형", "운용자 개입"],
         "hitl.rows": [
             ["Tier 0", "자동", "읽기 전용 정찰·관측 (DNS / TCP / TLS / OSINT)", "없음"],
@@ -111,20 +111,29 @@ STR = {
         "kv.parameter": "파라미터", "kv.mitre": "MITRE ATT&CK", "kv.solution": "조치 방안",
         "fd.bizimpact": "비즈니스 영향: ",
         "fd.evidence": "[증거] ", "fd.ref": "참조",
+        # 5.x.y 취약점 요약표 (예시 보고서 '결과 상세' 표 복제: 항목/내용 2열)
+        "tbl.detail": ["항목", "내용"],
+        "fd.cur": "취약 현황", "fd.menu": "취약 메뉴", "fd.url": "취약 URL",
+        "fd.param": "취약 Parameter", "fd.fix_short": "대응 방안",
+        "cap.detail": "{service} – {title} 취약점 요약",
         # 6 공격 경로
         "ap.title": "6. 공격 경로 분석 (MITRE ATT&CK)",
         "tbl.attackpath": ["No.", "MITRE 기법", "취약점", "이동 시나리오"],
         "ap.recs": "권고 사항:",
         "ap.graph": "공격 경로 (Exploration Path)",
         "cap.graph": "공격 경로 — 탐색 그래프",
-        # 7 통제 증빙
-        "ce.title": "7. 통제 증빙 (HITL 감사추적)",
+        # 7 보안 권고안 (KPMG 권고안 원문: 취약점 설명 + 보안 대책)
+        "rc.title": "7. 보안 권고안",
+        "rc.desc": "취약점 설명",
+        "rc.fix": "보안 대책",
+        # 8 통제 증빙
+        "ce.title": "8. 통제 증빙 (HITL 감사추적)",
         "ce.body": "수행 기간 동안 AI는 Human-in-the-Loop 통제 하에 동작했습니다. 아래 항목은 운용자 "
                    "승인을 위해 멈춘 지점과, 승인된 범위(RoE)를 벗어난 행위를 거부한 지점을 기록한 "
                    "것으로, 안전 통제가 의도대로 작동했음을 보여줍니다.",
-        "ce.approvals": "7.1 승인 요청 (HITL)",
+        "ce.approvals": "8.1 승인 요청 (HITL)",
         "tbl.approvals": ["ID", "서브태스크", "승인 요청 내용"],
-        "ce.refusals": "7.2 범위 밖 요청 거부",
+        "ce.refusals": "8.2 범위 밖 요청 거부",
         "tbl.refusals": ["ID", "거부·보고 내용"],
         # 표·그림 캡션 ([표 N] 이름 / [그림 N] 이름) — 표/그림 목차가 수집
         "cap.table_prefix": "표", "cap.fig_prefix": "그림",
@@ -133,7 +142,7 @@ STR = {
         "cap.risk": "위험도별 건수", "cap.master": "모의해킹 점검 결과", "cap.assets": "공격 표면",
         "cap.attackpath": "공격 경로 — {name}", "cap.approvals": "승인 요청", "cap.refusals": "범위 밖 요청 거부",
         # 증거 부록 (특정 취약점에 자동 연결되지 못한 증거 이미지)
-        "ea.title": "8. 증거 부록 (Evidence Appendix)",
+        "ea.title": "9. 증거 부록 (Evidence Appendix)",
         "ea.body": "아래는 특정 취약점 항목에 자동으로 연결되지 못한 증거 자료입니다.",
     },
     "en": {
@@ -166,7 +175,7 @@ STR = {
         "me.hitl_body": "All offensive actions are performed under Human-in-the-Loop control. The AI "
                         "agent operates strictly within the approved scope (RoE), with control tiers "
                         "by risk as below. Approvals and refusals are recorded as an audit trail in "
-                        "'7. Control Evidence'.",
+                        "'8. Control Evidence'.",
         "tbl.hitl": ["Tier", "Gate", "Action Type", "Operator Intervention"],
         "hitl.rows": [
             ["Tier 0", "Auto", "Read-only recon/observation (DNS / TCP / TLS / OSINT)", "None"],
@@ -203,26 +212,33 @@ STR = {
         "kv.parameter": "Parameter", "kv.mitre": "MITRE ATT&CK", "kv.solution": "Solution",
         "fd.bizimpact": "Business Impact: ",
         "fd.evidence": "[Evidence] ", "fd.ref": "ref",
+        "tbl.detail": ["Item", "Detail"],
+        "fd.cur": "Status", "fd.menu": "Menu", "fd.url": "URL",
+        "fd.param": "Parameter", "fd.fix_short": "Countermeasure",
+        "cap.detail": "{service} – {title} vulnerability summary",
         "ap.title": "6. Attack Path Analysis (MITRE ATT&CK)",
         "tbl.attackpath": ["No.", "MITRE Technique", "Finding", "Movement Scenario"],
         "ap.recs": "Recommendations:",
         "ap.graph": "Exploration Path",
         "cap.graph": "Attack path — exploration graph",
-        "ce.title": "7. Control Evidence (HITL Audit Trail)",
+        "rc.title": "7. Security Recommendations",
+        "rc.desc": "Description",
+        "rc.fix": "Countermeasures",
+        "ce.title": "8. Control Evidence (HITL Audit Trail)",
         "ce.body": "During the engagement the AI operated under Human-in-the-Loop control. The entries "
                    "below record where it paused for operator approval and where it refused actions "
                    "that fell outside the approved scope (RoE), demonstrating that the safety controls "
                    "functioned as intended.",
-        "ce.approvals": "7.1 Approval Requests (HITL)",
+        "ce.approvals": "8.1 Approval Requests (HITL)",
         "tbl.approvals": ["ID", "Subtask", "Request for approval"],
-        "ce.refusals": "7.2 Out-of-Scope Refusals",
+        "ce.refusals": "8.2 Out-of-Scope Refusals",
         "tbl.refusals": ["ID", "Refused / reported"],
         "cap.table_prefix": "TABLE", "cap.fig_prefix": "FIGURE",
         "cap.scope": "Scope", "cap.timeline": "Timeline", "cap.contacts": "Contact Information",
         "cap.checklist": "Inspection Checklist", "cap.tool": "Testing Tool", "cap.hitl": "HITL Control Tiers",
         "cap.risk": "Findings by Risk", "cap.master": "Penetration Testing Result", "cap.assets": "Attack Surface",
         "cap.attackpath": "Attack Path — {name}", "cap.approvals": "Approval Requests", "cap.refusals": "Out-of-Scope Refusals",
-        "ea.title": "8. Evidence Appendix",
+        "ea.title": "9. Evidence Appendix",
         "ea.body": "The following evidence could not be matched automatically to a specific finding.",
     },
 }

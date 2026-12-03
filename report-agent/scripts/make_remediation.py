@@ -1,11 +1,14 @@
-"""Extract the '보안 대책' (remediation) block of each checklist item from the two
-KPMG recommendation .docx files into templates/kpmg_remediation.json.
+"""Extract the '취약점 설명' and '보안 대책/대응 방안' text of each checklist item from the
+two KPMG recommendation .docx files into templates/kpmg_remediation.json.
 
-Keyed by checklist code (WEB.140, MOB.410, ...). Each value is an ordered list of
-blocks: {"kind":"text","text":...} for a paragraph, {"kind":"code","text":...} for a
-config/code table. Paragraph images are skipped (noted on stderr).
+This JSON is a TEXT fallback only: section 7 (보안 권고안) is normally copied verbatim
+from the source .docx (render/kpmg_reco.py, which keeps fonts/tables/figures). The JSON
+is used just when a source item is missing, and no longer carries images.
 
-    python extract_remediation.py <web.docx> <mobile.docx> <out.json>
+Keyed by checklist code: {code: {"title":..., "desc":[block], "fix":[block]}} where a
+block is {"kind":"text"|"code","text":...}.
+
+    python make_remediation.py <web.docx> <mobile.docx> <out.json>
 """
 import json
 import re
@@ -14,19 +17,15 @@ import sys
 import docx
 from docx.oxml.ns import qn
 
-CODE_RE = re.compile(r"^\[\s*(WEB|MOB)\.?\s*(\d{3})\s*\]")  # [WEB.140] / [MOB. 410]
+CODE_RE = re.compile(r"^\[\s*(WEB|MOB)\.?\s*(\d{3})\s*\]")
+CAP_RE = re.compile(r"^\[(그림|표)\s*\d+\]")
 
 
 def _txt(el):
     return "".join(t.text or "" for t in el.iter(qn("w:t")))
 
 
-def _has_image(el):
-    return el.find(".//" + qn("w:drawing")) is not None or el.find(".//" + qn("w:pict")) is not None
-
-
 def _cell_text(tc):
-    # join the cell's paragraphs by newline so code snippets keep their line breaks
     lines = ["".join(t.text or "" for t in p.iter(qn("w:t"))) for p in tc.findall(qn("w:p"))]
     return "\n".join(lines)
 
@@ -39,54 +38,36 @@ def _table_text(tbl):
     return "\n".join(r for r in rows if r.strip())
 
 
-def _style(el):
-    pPr = el.find(qn("w:pPr"))
-    if pPr is None:
-        return ""
-    st = pPr.find(qn("w:pStyle"))
-    return (st.get(qn("w:val")) or "") if st is not None else ""
-
-
 def extract(path, out):
     d = docx.Document(path)
-    body = d.element.body
-    code = None          # current [XXX.NNN] item
-    capturing = False    # inside a '보안 대책' subsection
-    tag = path.rsplit("\\", 1)[-1]
-    for el in body.iterchildren():
+    code = None
+    state = None  # None | "desc" | "fix"
+    for el in d.element.body.iterchildren():
         t = _txt(el).strip()
         is_p = el.tag.endswith("}p")
         is_tbl = el.tag.endswith("}tbl")
         m = CODE_RE.match(t) if is_p else None
-        if m:  # new item heading
+        if m:
             code = f"{m.group(1)}.{m.group(2)}"
-            capturing = False
-            out.setdefault(code, [])
+            state = None
+            out.setdefault(code, {"title": t[m.end():].strip(), "desc": [], "fix": []})
             continue
         if is_p and t:
-            # a heading starts/stops capture (web: '보안 대책', mobile: '대응 방안')
+            if t.startswith("취약점 설명"):
+                state = "desc"; continue
             if t.startswith("보안 대책") or t.startswith("대응 방안"):
-                capturing = True
-                continue
-            if t in ("취약점 설명", "진단 방법", "점검 방법", "참고", "참고사항") or t.startswith("취약점"):
-                capturing = False
-                continue
-        if not capturing or code is None:
+                state = "fix"; continue
+            if t.startswith(("진단 방법", "점검 방법", "참고", "진단 기준")):
+                state = None; continue
+        if state is None or code is None:
             continue
-        if is_p:
-            if re.match(r"^\[(그림|표)\s*\d+\]", t):  # figure/table caption without the image
-                continue
-            if _has_image(el):
-                sys.stderr.write(f"[img skipped] {tag} {code}\n")
-                if t:
-                    out[code].append({"kind": "text", "text": t})
-                continue
-            if t:
-                out[code].append({"kind": "text", "text": t})
-        elif is_tbl:
+        bucket = out[code][state]
+        if is_p and t and not CAP_RE.match(t):
+            bucket.append({"kind": "text", "text": t})
+        elif is_tbl and state == "fix":
             ct = _table_text(el)
             if ct.strip():
-                out[code].append({"kind": "code", "text": ct})
+                bucket.append({"kind": "code", "text": ct})
 
 
 def main():
@@ -94,8 +75,7 @@ def main():
     out = {}
     extract(web, out)
     extract(mob, out)
-    # drop empties
-    out = {k: v for k, v in out.items() if v}
+    out = {k: v for k, v in out.items() if v["desc"] or v["fix"]}
     with open(outpath, "w", encoding="utf-8") as fh:
         json.dump(out, fh, ensure_ascii=False, indent=1)
     codes = sorted(out)

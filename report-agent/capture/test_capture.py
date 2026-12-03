@@ -119,9 +119,11 @@ def test_browser_end_to_end():
         out = capture_findings(doc, None, lang="ko", log=logs.append,
                                auth={"login_url": f"{base}/lab/login.jsp", "username": "test", "password": "pw1"})
         files = sorted(os.listdir(out))
-        assert "WEB-01_live.jpg" in files and "WEB-01_card.png" in files, files
-        assert "WEB-02_live.jpg" in files            # protected page reached via the login session
-        assert "WEB-04_live.jpg" not in files        # redirect off-scope was blocked
+        def _has(prefix, kind):  # filenames are numbered now: WEB-01_live1.jpg, WEB-01_card3.png
+            return any(n.startswith(f"{prefix}_{kind}") for n in files)
+        assert _has("WEB-01", "live") and _has("WEB-01", "card"), files
+        assert _has("WEB-02", "live"), files         # protected page reached via the login session
+        assert not _has("WEB-04", "live"), files     # redirect off-scope was blocked
         assert _OUTSIDE_HITS == [], _OUTSIDE_HITS     # ...before any request left for it
         for name in files:
             im = Image.open(os.path.join(out, name))
@@ -130,7 +132,7 @@ def test_browser_end_to_end():
         # the only POST that reached the server is the test-account login
         posts = [s for s in _SEEN if s[0] == "POST"]
         assert [p[1] for p in posts] == ["/lab/login.jsp"], posts
-        assert f1["evidence"][0]["type"] == "screenshot" and f1["evidence"][0]["path"].endswith("_live.jpg")
+        assert f1["evidence"][0]["type"] == "screenshot" and "_live" in f1["evidence"][0]["path"]
         assert any("login ok" in m for m in logs), logs
         print("   ", "; ".join(f"{n} {os.path.getsize(os.path.join(out, n)) // 1024}KB" for n in files))
         print("   ", [m for m in logs if "image(s)" in m][0])
